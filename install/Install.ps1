@@ -1,0 +1,151 @@
+<#
+Fromly for Outlook: installs or removes the add-in for the current user (no admin rights).
+
+Usage:
+  Install.ps1 install [--dry-run]     copy the DLL and register it for Classic Outlook
+  Install.ps1 uninstall [--dry-run]   unregister and delete the installed files
+  Install.ps1 status                  show what is installed
+  Install.ps1 --help                  show this help
+
+Close Outlook first. The DLL is taken from the folder of this script.
+#>
+
+$ErrorActionPreference = 'Stop'
+
+$ProgId = 'Fromly.Connect'
+$ClassId = '{DA7AF085-808F-4F67-A2E9-26DB9DD36609}'
+$DllName = 'Fromly.dll'
+$InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Fromly'
+$AddinKey = "Software\Microsoft\Office\Outlook\Addins\$ProgId"
+# Category that marks a managed (.NET) COM class, as regasm writes it.
+$ManagedCategory = '{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}'
+
+function Show-Usage {
+    $text = (Get-Content -LiteralPath $PSCommandPath -Raw) -split '#>' | Select-Object -First 1
+    Write-Output ($text -replace '^<#\s*', '').TrimEnd()
+}
+
+function Invoke-Step([string]$Description, [scriptblock]$Action) {
+    if ($script:DryRun) {
+        Write-Output "[dry-run] $Description"
+    } else {
+        Write-Output $Description
+        & $Action
+    }
+}
+
+# HKCU\Software\Classes\CLSID is split into a 32-bit and a 64-bit view; write both so the
+# add-in loads in either Outlook bitness.
+function Open-UserKey([Microsoft.Win32.RegistryView]$View) {
+    [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, $View)
+}
+
+$Views = @([Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32)
+
+function Register-Class([string]$DllPath) {
+    $assembly = [Reflection.AssemblyName]::GetAssemblyName($DllPath)
+    $codeBase = ([Uri]$DllPath).AbsoluteUri
+    $version = $assembly.Version.ToString()
+    foreach ($view in $Views) {
+        $root = Open-UserKey $view
+        try {
+            $prog = $root.CreateSubKey("Software\Classes\$ProgId")
+            $prog.SetValue('', $ProgId)
+            $prog.CreateSubKey('CLSID').SetValue('', $ClassId)
+
+            $clsid = $root.CreateSubKey("Software\Classes\CLSID\$ClassId")
+            $clsid.SetValue('', $ProgId)
+            $clsid.CreateSubKey('ProgId').SetValue('', $ProgId)
+            $clsid.CreateSubKey("Implemented Categories\$ManagedCategory") | Out-Null
+            foreach ($sub in @('InprocServer32', "InprocServer32\$version")) {
+                $server = $clsid.CreateSubKey($sub)
+                if ($sub -eq 'InprocServer32') {
+                    $server.SetValue('', 'mscoree.dll')
+                    $server.SetValue('ThreadingModel', 'Both')
+                }
+                $server.SetValue('Class', $ProgId)
+                $server.SetValue('Assembly', $assembly.FullName)
+                $server.SetValue('RuntimeVersion', 'v4.0.30319')
+                $server.SetValue('CodeBase', $codeBase)
+            }
+        } finally {
+            $root.Dispose()
+        }
+    }
+}
+
+function Register-Addin {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($AddinKey)
+    $key.SetValue('FriendlyName', 'Fromly')
+    $key.SetValue('Description', 'Sets a chosen default sender, shared mailboxes included.')
+    $key.SetValue('LoadBehavior', 3, [Microsoft.Win32.RegistryValueKind]::DWord)
+    $key.Dispose()
+}
+
+function Unregister-All {
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($AddinKey, $false)
+    foreach ($view in $Views) {
+        $root = Open-UserKey $view
+        try {
+            $root.DeleteSubKeyTree("Software\Classes\$ProgId", $false)
+            $root.DeleteSubKeyTree("Software\Classes\CLSID\$ClassId", $false)
+        } finally {
+            $root.Dispose()
+        }
+    }
+}
+
+function Assert-OutlookClosed {
+    if (Get-Process -Name OUTLOOK -ErrorAction SilentlyContinue) {
+        throw 'Outlook is running. Close it and run this script again.'
+    }
+}
+
+function Show-Status {
+    $dll = Join-Path $InstallDir $DllName
+    Write-Output ("Installed DLL : " + $(if (Test-Path $dll) { "$dll ($((Get-Item $dll).VersionInfo.FileVersion))" } else { 'none' }))
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($AddinKey)
+    Write-Output ("Add-in key    : " + $(if ($key) { "LoadBehavior=$($key.GetValue('LoadBehavior'))" } else { 'none' }))
+    foreach ($view in $Views) {
+        $root = Open-UserKey $view
+        $server = $root.OpenSubKey("Software\Classes\CLSID\$ClassId\InprocServer32")
+        Write-Output ("CLSID ($view) : " + $(if ($server) { $server.GetValue('CodeBase') } else { 'none' }))
+        $root.Dispose()
+    }
+}
+
+$command = $null
+$script:DryRun = $false
+foreach ($arg in $args) {
+    switch ($arg) {
+        '--dry-run' { $script:DryRun = $true }
+        { $_ -in '--help', '-h', 'help' } { Show-Usage; exit 0 }
+        default { if ($command) { throw "Unexpected argument: $arg" } else { $command = $arg } }
+    }
+}
+
+switch ($command) {
+    'install' {
+        $source = Join-Path $PSScriptRoot $DllName
+        if (-not (Test-Path $source)) { throw "$DllName not found next to this script." }
+        if (-not $script:DryRun) { Assert-OutlookClosed }
+        $target = Join-Path $InstallDir $DllName
+        Invoke-Step "Copy $DllName to $InstallDir" {
+            New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+            Copy-Item -LiteralPath $source -Destination $target -Force
+            # Files from a downloaded zip carry a web mark that stops .NET from loading them.
+            Unblock-File -LiteralPath $target
+        }
+        Invoke-Step "Register COM class $ProgId (32-bit and 64-bit views)" { Register-Class $target }
+        Invoke-Step "Register Outlook add-in (LoadBehavior 3)" { Register-Addin }
+        if (-not $script:DryRun) { Write-Output 'Done. Start Outlook: the button is on the Home tab.' }
+    }
+    'uninstall' {
+        if (-not $script:DryRun) { Assert-OutlookClosed }
+        Invoke-Step 'Remove registry entries' { Unregister-All }
+        Invoke-Step "Delete $InstallDir" { Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $script:DryRun) { Write-Output 'Done. Your settings in %APPDATA%\Fromly were kept.' }
+    }
+    'status' { Show-Status }
+    default { Show-Usage; exit 1 }
+}

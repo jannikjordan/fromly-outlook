@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Fromly</AssemblyName>
+    <RootNamespace>Fromly</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <!-- Overridden by CI from the release tag (vYYYY.MM.N). -->
+    <Version>0.0.0</Version>
+    <Product>Fromly for Outlook</Product>
+    <Description>Sets a chosen default sender, shared mailboxes included, in Classic Outlook.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Microsoft-signed Outlook PIA (same identity as the one Office installs).
+         Only compile-time: its types are embedded, nothing of it ships. -->
+    <PackageReference Include="Microsoft.Office.Interop.Outlook" Version="15.0.4797.1004" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="UI\Ribbon.xml" LogicalName="Fromly.Ribbon.xml" />
+    <EmbeddedResource Include="..\..\lang\*.json" LogicalName="Fromly.lang.%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fromly.Tests" />
+  </ItemGroup>
+
+  <!-- NuGet ignores EmbedInteropTypes on PackageReference; set it on the resolved reference. -->
+  <Target Name="EmbedOutlookInteropTypes" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <ReferencePath Condition="'%(FileName)' == 'Microsoft.Office.Interop.Outlook'">
+        <EmbedInteropTypes>true</EmbedInteropTypes>
+      </ReferencePath>
+    </ItemGroup>
+  </Target>
+
+</Project>
