@@ -1,0 +1,140 @@
+# Architecture
+
+This page explains how Fromly for Outlook works. It is written for developers who change the code.
+
+## Why a COM add-in
+
+Classic Outlook can only change the sender of a new mail from inside the Outlook process. The web add-in model (Office.js) exposes `Office.context.mailbox.item.from` as read-only in compose mode, and Outlook on the web and New Outlook offer no other hook. So Fromly is a COM add-in written in C# for .NET Framework 4.8, and it works in Classic Outlook for Windows only.
+
+The add-in uses the Outlook object model: `Application.Inspectors`, `Explorers`, `MailItem.SendUsingAccount` and `MailItem.SentOnBehalfOfName`. The Outlook primary interop assembly is referenced at compile time with its types embedded, so nothing of it ships.
+
+## How Outlook loads the add-in
+
+Outlook reads add-in registrations from the registry at startup. Fromly registers for the current user, so no administrator rights are needed.
+
+| Key | Purpose |
+|-----|---------|
+| `HKCU\Software\Microsoft\Office\Outlook\Addins\Fromly.Connect` | Tells Outlook the add-in exists. Values: `FriendlyName`, `Description`, `LoadBehavior` = 3 (load at startup). |
+| `Software\Classes\Fromly.Connect` | ProgID, points to the CLSID. |
+| `Software\Classes\CLSID\{DA7AF085-808F-4F67-A2E9-26DB9DD36609}` | COM class. |
+| `...\InprocServer32` | Server is `mscoree.dll`, which hosts the CLR. Values `Class`, `Assembly`, `RuntimeVersion` (v4.0.30319) and `CodeBase` (file URI of `Fromly.dll`) tell the CLR what to load. |
+
+The class keys are written to both the 64-bit and the 32-bit registry view, because 32-bit and 64-bit Outlook read different views. The class is also marked with the managed-class implemented category, as `regasm` does.
+
+The entry point is `Connect` (ProgID `Fromly.Connect`). It implements two interfaces, declared in `src/Fromly/Interop/OfficeInterfaces.cs`:
+
+- `IDTExtensibility2`, the add-in lifecycle: `OnConnection`, `OnStartupComplete`, `OnBeginShutdown`, `OnDisconnection`, `OnAddInsUpdate`.
+- `IRibbonExtensibility`, which supplies the ribbon XML through `GetCustomUI`.
+
+`OnConnection` reads Outlook's display language and logs the version. `OnStartupComplete` starts the work. When a user enables the add-in from the add-ins dialog while Outlook is running, `OnStartupComplete` does not fire, so `OnConnection` starts directly if the connect mode is `AfterStartup`. Startup only wires events. Mailbox discovery waits until the settings dialog opens, so Outlook starts fast. Every entry point catches and logs exceptions, because an exception escaping into Outlook can get the add-in disabled.
+
+## Ribbon
+
+`GetCustomUI` returns `UI/Ribbon.xml` (an embedded resource) only for the ribbon id `Microsoft.Outlook.Mail.Compose`, the window of a new mail. For every other id it returns null.
+
+The XML adds one group, "Default sender", to `TabOptions`, with `insertAfterMso="GroupFields"` (the built-in group with Bcc and From). Office does not allow custom controls inside a built-in group, so the add-in has its own group right behind it. The group holds one large button. The labels and the supertip come from `GetLabel` and `GetSupertip`, which read the language pack. `onAction` calls `OnOpenSettings`, which opens `SettingsForm` as a child of Outlook's active window.
+
+Callbacks are bound by name through IDispatch, so the class uses `ClassInterfaceType.AutoDispatch`.
+
+## Compose flow
+
+```mermaid
+flowchart TD
+    A[New mail window opens] --> B[NewInspector event]
+    C[Inline reply or forward] --> D[Explorer InlineResponse event]
+    B --> E[Describe the item]
+    D --> E
+    E --> F{SenderPolicy.Decide}
+    F -->|Skip| G[Leave the item alone]
+    F -->|UseAccount| H[Set SendUsingAccount]
+    F -->|UseOnBehalf| I[Set SentOnBehalfOfName]
+    B -.->|item not ready yet| J[Retry once on Activate]
+    J --> E
+```
+
+`ComposeWatcher` subscribes to `Inspectors.NewInspector` and to `InlineResponse` on every explorer (the main windows, including ones opened later). Outlook shows the From field only for a sender that is set before the window is drawn. Setting it later does not refresh the field. So the sender is applied inside `NewInspector`, which fires before the window shows. This was tested on Microsoft 365 Apps 16.0.20625. If the item cannot be read yet, the watcher hooks the inspector's `Activate` event once and tries again there.
+
+Inline replies have no inspector. `InlineResponse` fires with the new item, and the watcher treats it as a reply or forward.
+
+COM objects that have event handlers are kept in fields. A garbage-collected wrapper stops firing events.
+
+### Decision rules
+
+`SenderPolicy.Decide` is a pure function with no Outlook calls, so it is unit tested. It checks these rules in order. The first match returns `Skip`.
+
+| Rule | Result |
+|------|--------|
+| No default sender is set | Skip |
+| The item is not a mail item | Skip |
+| The item is not new (sent, or already saved, so it has an EntryID) | Skip |
+| It is a reply or forward and the option is off | Skip |
+| `SentOnBehalfOfName` is already set | Skip |
+| `SendUsingAccount` is set and is not the profile's default account | Skip |
+| The default sender is already the current account, or no account is set and the sender is the default account | Skip |
+| The default sender is an account in the profile | UseAccount |
+| Otherwise | UseOnBehalf |
+
+`OutlookProfile.Describe` fills the input. A reply or forward is recognized by `ConversationIndex`: a new conversation has a 22-byte index (44 hex characters), and a reply or forward adds at least one 5-byte block. An inline response passes the answer in directly. The profile's default account is the account whose delivery store is the default store.
+
+## Sender types
+
+- `UseAccount`: the sender is an account in the profile (`Session.Accounts`). `MailItem.SendUsingAccount` is set to it.
+- `UseOnBehalf`: the sender is not an account. This covers shared mailboxes and manually added addresses. The add-in sets `SentOnBehalfOfName` to the address. It also sets `SendUsingAccount` to the profile's first Exchange account, unless that account is already set. Whether recipients see "on behalf of" or only the shared mailbox depends on the permission (Send As or Send on Behalf) that Exchange grants.
+
+## Finding shared mailboxes
+
+`OutlookProfile.Discover` runs when the dialog opens. It lists:
+
+1. Every account in the profile (kind Account).
+2. Every store in `Session.Stores` whose `ExchangeStoreType` is `olExchangeMailbox` or `olAdditionalExchangeMailbox`, except the delivery stores of accounts already listed (kind Shared). These are the automapped and manually added mailboxes.
+3. Addresses the user typed in "Add address" (kind Manual, stored in the settings).
+
+A shared store has no SMTP address of its own. The code reads `PR_MAILBOX_OWNER_ENTRYID` (`0x661B0102`) from the store's `PropertyAccessor`, resolves the entry with `Session.GetAddressEntryFromID`, and takes `GetExchangeUser().PrimarySmtpAddress`. If that fails, the store is listed with its display name, marked "Address not found", and cannot be selected. A failing store is logged and skipped, so one broken mailbox does not empty the list.
+
+If the saved sender is no longer in the list, the dialog shows it disabled with the tag "Not found in profile". The setting itself stays, and the policy still applies it.
+
+## Settings
+
+`SettingsStore` reads and writes `%APPDATA%\Fromly\settings.json`. The file holds a `profiles` object keyed by Outlook profile name (case-insensitive), so two profiles keep separate choices. Each profile has `defaultSender`, `applyToRepliesAndForwards` and `manualAddresses`.
+
+Saving writes a temporary file and replaces the original, so a crash cannot leave half a file. A missing or unreadable file yields defaults and a log entry. The log is `%LOCALAPPDATA%\Fromly\addin.log`, with one rotated copy after 1 MB.
+
+## Language packs
+
+Packs are the JSON files in `lang/` (flat key to text maps). The project embeds them as resources named `Fromly.lang.<code>.json`, so adding a language means adding a file.
+
+`Localizer.For` takes a list of cultures in order of preference. `Connect` passes Outlook's UI language (`Application.LanguageSettings.LanguageID(msoLanguageIDUI)`, read late bound) first, then the process UI culture. For each culture the localizer tries the full name (for example `de-at`), then the two-letter code (`de`). The first one with an embedded pack wins. If none matches, the language is English.
+
+English is the reference pack. A key that is missing in the chosen pack falls back to the English text, and a key missing in both shows the key itself.
+
+## Installer and registration
+
+All registry work lives in `install/Install.ps1`. The Inno Setup installer (`installer/Fromly.iss`) does not duplicate it. It copies `Fromly.dll` and `Install.ps1` to `%LOCALAPPDATA%\Programs\Fromly` (per-user setup, `PrivilegesRequired=lowest`) and runs `Install.ps1 register` after the files are in place. Uninstall runs `Install.ps1 unregister`. The wizard refuses to continue while `OUTLOOK.EXE` is running. `AppId` must never change, because upgrades and the uninstall entry depend on it.
+
+For admins, `Install.ps1 install` copies the DLL itself and then registers it. `--machine` writes only the COM class keys, under HKLM instead of HKCU (see CI). The Outlook add-in key is per user and never touched by `--machine`. `--dry-run` prints the steps.
+
+## CI
+
+`.github/workflows/build.yml` runs on pull requests and on pushes to `main`. On a Windows runner it:
+
+1. Restores, builds (Release, with the version from the release tag) and runs the unit tests.
+2. Builds the native load host in x64 and x86 (`tests/LoadHost`).
+3. Builds the installer.
+4. Installs it silently, loads the add-in with the load host, then uninstalls it (`installer/Test-Installer.ps1`), checking the registry and files at each step.
+5. Packages the zip, the DLL, the installer and `SHA256SUMS.txt`.
+
+The load host (`loadhost.cpp`) imitates Outlook's COM calls without Outlook: `CLSIDFromProgID`, `CoCreateInstance` in process, `QueryInterface` for `IRibbonExtensibility`, then `OnConnection`, `OnStartupComplete`, `GetCustomUI`, `OnBeginShutdown`, `OnDisconnection`. It checks that the returned ribbon XML parses and has the root `customUI`. It is built for both x64 and x86, because each bitness reads a different registry view. It passes a dummy application object that is not an Outlook `Application`, so `OnConnection` fails on purpose and logs "OnConnection failed". The test checks that log line to prove the add-in code ran. The same run fails if a COM interface has methods in the wrong order, which is the mistake it was written to catch.
+
+The CI runner is elevated, and COM ignores per-user class registrations for an elevated process. So during the load test the workflow runs `Install.ps1 register --machine`, which writes the class keys under HKLM and points them at the DLL the installer placed. It runs `unregister --machine` afterwards.
+
+## Release flow
+
+On a push to `main`:
+
+1. The `version` job collects existing git tags and release tags (drafts included) and runs `build/Get-NextVersion.ps1`. The result is `vYYYY.MM.N`: the current UTC year and month, and one more than the highest N already used in that month (1 if there is none).
+2. The `build` job builds with that version and runs all the checks above. Pull requests build as `dev` with version 0.0.0.
+3. The `release` job runs `build/New-Changelog.ps1` and creates a draft GitHub release with all build outputs attached.
+
+The changelog covers the commits (merge commits excluded) since the last published release, so drafts that were never published are included. Conventional commit prefixes pick the heading: `feat` goes under Features, `fix` under Fixes, everything else under Other. Publishing the draft creates the tag.
+
+Runs for `main` are queued and never cancelled, so each push gets its own version number.

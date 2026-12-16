@@ -2,12 +2,17 @@
 Fromly for Outlook: installs or removes the add-in for the current user (no admin rights).
 
 Usage:
-  Install.ps1 install [--dry-run]     copy the DLL and register it for Classic Outlook
-  Install.ps1 uninstall [--dry-run]   unregister and delete the installed files
-  Install.ps1 status                  show what is installed
-  Install.ps1 --help                  show this help
+  Install.ps1 install [--dry-run]                 copy the DLL and register it for Classic Outlook
+  Install.ps1 uninstall [--dry-run]               unregister and delete the installed files
+  Install.ps1 register [--machine] [--dry-run]    register the DLL next to this script, in place (no copy)
+  Install.ps1 unregister [--machine] [--dry-run]  remove the registry entries only
+  Install.ps1 status [--machine]                  show what is registered
+  Install.ps1 --help                              show this help
 
-Close Outlook first. The DLL is taken from the folder of this script.
+Close Outlook before install and uninstall. The DLL is taken from the folder of this script.
+register and unregister are what the setup program calls. --machine writes the COM class keys
+under HKLM instead of HKCU (needs admin; for CI, where an elevated process ignores HKCU classes).
+--machine touches only those class keys; the Outlook add-in key stays per user.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -34,20 +39,20 @@ function Invoke-Step([string]$Description, [scriptblock]$Action) {
     }
 }
 
-# HKCU\Software\Classes\CLSID is split into a 32-bit and a 64-bit view; write both so the
+# Software\Classes\CLSID is split into a 32-bit and a 64-bit view; write both so the
 # add-in loads in either Outlook bitness.
-function Open-UserKey([Microsoft.Win32.RegistryView]$View) {
-    [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, $View)
+function Open-ClassRoot([Microsoft.Win32.RegistryHive]$Hive, [Microsoft.Win32.RegistryView]$View) {
+    [Microsoft.Win32.RegistryKey]::OpenBaseKey($Hive, $View)
 }
 
 $Views = @([Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32)
 
-function Register-Class([string]$DllPath) {
+function Register-Class([string]$DllPath, [Microsoft.Win32.RegistryHive]$Hive) {
     $assembly = [Reflection.AssemblyName]::GetAssemblyName($DllPath)
     $codeBase = ([Uri]$DllPath).AbsoluteUri
     $version = $assembly.Version.ToString()
     foreach ($view in $Views) {
-        $root = Open-UserKey $view
+        $root = Open-ClassRoot $Hive $view
         try {
             $prog = $root.CreateSubKey("Software\Classes\$ProgId")
             $prog.SetValue('', $ProgId)
@@ -57,6 +62,8 @@ function Register-Class([string]$DllPath) {
             $clsid.SetValue('', $ProgId)
             $clsid.CreateSubKey('ProgId').SetValue('', $ProgId)
             $clsid.CreateSubKey("Implemented Categories\$ManagedCategory") | Out-Null
+            # Older versions leave their own subkeys behind; drop them so only the current one stays.
+            $clsid.DeleteSubKeyTree('InprocServer32', $false)
             foreach ($sub in @('InprocServer32', "InprocServer32\$version")) {
                 $server = $clsid.CreateSubKey($sub)
                 if ($sub -eq 'InprocServer32') {
@@ -82,10 +89,13 @@ function Register-Addin {
     $key.Dispose()
 }
 
-function Unregister-All {
+function Unregister-Addin {
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($AddinKey, $false)
+}
+
+function Unregister-Class([Microsoft.Win32.RegistryHive]$Hive) {
     foreach ($view in $Views) {
-        $root = Open-UserKey $view
+        $root = Open-ClassRoot $Hive $view
         try {
             $root.DeleteSubKeyTree("Software\Classes\$ProgId", $false)
             $root.DeleteSubKeyTree("Software\Classes\CLSID\$ClassId", $false)
@@ -101,27 +111,34 @@ function Assert-OutlookClosed {
     }
 }
 
-function Show-Status {
+function Show-Status([Microsoft.Win32.RegistryHive]$Hive) {
     $dll = Join-Path $InstallDir $DllName
     Write-Output ("Installed DLL : " + $(if (Test-Path $dll) { "$dll ($((Get-Item $dll).VersionInfo.FileVersion))" } else { 'none' }))
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($AddinKey)
     Write-Output ("Add-in key    : " + $(if ($key) { "LoadBehavior=$($key.GetValue('LoadBehavior'))" } else { 'none' }))
     foreach ($view in $Views) {
-        $root = Open-UserKey $view
+        $root = Open-ClassRoot $Hive $view
         $server = $root.OpenSubKey("Software\Classes\CLSID\$ClassId\InprocServer32")
-        Write-Output ("CLSID ($view) : " + $(if ($server) { $server.GetValue('CodeBase') } else { 'none' }))
+        Write-Output ("CLSID $Hive ($view) : " + $(if ($server) { $server.GetValue('CodeBase') } else { 'none' }))
         $root.Dispose()
     }
 }
 
 $command = $null
 $script:DryRun = $false
+$machine = $false
+$Hive = [Microsoft.Win32.RegistryHive]::CurrentUser
 foreach ($arg in $args) {
     switch ($arg) {
         '--dry-run' { $script:DryRun = $true }
+        '--machine' { $machine = $true; $Hive = [Microsoft.Win32.RegistryHive]::LocalMachine }
         { $_ -in '--help', '-h', 'help' } { Show-Usage; exit 0 }
         default { if ($command) { throw "Unexpected argument: $arg" } else { $command = $arg } }
     }
+}
+
+if ($machine -and $command -in 'install', 'uninstall') {
+    throw "--machine is only valid with register, unregister and status, not $command."
 }
 
 switch ($command) {
@@ -136,16 +153,27 @@ switch ($command) {
             # Files from a downloaded zip carry a web mark that stops .NET from loading them.
             Unblock-File -LiteralPath $target
         }
-        Invoke-Step "Register COM class $ProgId (32-bit and 64-bit views)" { Register-Class $target }
+        Invoke-Step "Register COM class $ProgId (32-bit and 64-bit views)" { Register-Class $target $Hive }
         Invoke-Step "Register Outlook add-in (LoadBehavior 3)" { Register-Addin }
-        if (-not $script:DryRun) { Write-Output 'Done. Start Outlook: the button is on the Home tab.' }
+        if (-not $script:DryRun) { Write-Output 'Done. Start Outlook: open a new mail and use the Default sender button on the Options tab.' }
+    }
+    'register' {
+        $dll = Join-Path $PSScriptRoot $DllName
+        if (-not (Test-Path $dll)) { throw "$DllName not found next to this script." }
+        Invoke-Step "Register COM class $ProgId in $Hive (32-bit and 64-bit views)" { Register-Class $dll $Hive }
+        if (-not $machine) { Invoke-Step "Register Outlook add-in (LoadBehavior 3)" { Register-Addin } }
+    }
+    'unregister' {
+        if (-not $machine) { Invoke-Step 'Remove Outlook add-in key' { Unregister-Addin } }
+        Invoke-Step "Remove COM class $ProgId from $Hive" { Unregister-Class $Hive }
     }
     'uninstall' {
         if (-not $script:DryRun) { Assert-OutlookClosed }
-        Invoke-Step 'Remove registry entries' { Unregister-All }
+        Invoke-Step 'Remove Outlook add-in key' { Unregister-Addin }
+        Invoke-Step "Remove COM class $ProgId" { Unregister-Class $Hive }
         Invoke-Step "Delete $InstallDir" { Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue }
         if (-not $script:DryRun) { Write-Output 'Done. Your settings in %APPDATA%\Fromly were kept.' }
     }
-    'status' { Show-Status }
+    'status' { Show-Status $Hive }
     default { Show-Usage; exit 1 }
 }
