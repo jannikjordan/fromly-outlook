@@ -8,8 +8,9 @@ on:
 permissions:
   contents: read
 
-# Pushes to main queue one after another (never cancelled) so each gets its own version number.
-# A newer push to a PR supersedes the older run.
+# Pushes to main are never cancelled, but GitHub keeps only one running and one pending run per
+# group: a newer pending run replaces an older pending one. A skipped commit gets no release of its
+# own; it still appears in the changelog of the next release. A newer push to a PR cancels the older run.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'ci-main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -87,14 +88,15 @@ jobs:
             }
             Invoke-Install register
             try {
-              Remove-Item -LiteralPath $log -ErrorAction Ignore
               foreach ($arch in 'x64', 'x86') {
+                # A fresh log per arch, so one arch cannot pass on the other's line.
+                Remove-Item -LiteralPath $log -ErrorAction Ignore
                 & (Join-Path $hosts "loadhost-$arch.exe")
                 if ($LASTEXITCODE -ne 0) { throw "loadhost-$arch failed ($LASTEXITCODE)." }
-              }
-              # The dummy Outlook is not a real Application, so the add-in must log this and carry on.
-              if (-not (Select-String -LiteralPath $log -Pattern 'OnConnection failed' -Quiet)) {
-                throw "$log has no 'OnConnection failed' line, so the add-in did not run."
+                # The dummy Outlook is not a real Application, so the add-in must log this and carry on.
+                if (-not (Select-String -LiteralPath $log -Pattern 'OnConnection failed' -Quiet)) {
+                  throw "$log has no 'OnConnection failed' line after loadhost-$arch, so the add-in did not run."
+                }
               }
             } finally {
               Invoke-Install unregister
@@ -107,9 +109,11 @@ jobs:
           Compress-Archive -DestinationPath "dist/Fromly-$env:TAG.zip" -Path src/Fromly/bin/Release/net48/Fromly.dll, install/Install.ps1, README.md
           Copy-Item src/Fromly/bin/Release/net48/Fromly.dll dist/
           # Unsigned downloads: let people verify them against the release page.
-          Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+          # LF endings (not Set-Content's CRLF) so `sha256sum -c` works on Linux.
+          $sums = Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
             '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
-          } | Set-Content dist/SHA256SUMS.txt
+          }
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", ($sums -join "`n") + "`n")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fromly-release
@@ -144,3 +148,10 @@ jobs:
           ./build/New-Changelog.ps1 -Since "$last" -To $env:GITHUB_SHA -OutFile notes.md
           $assets = (Get-ChildItem dist -File).FullName
           gh release create $env:TAG @assets --draft --title $env:TAG --target $env:GITHUB_SHA --notes-file notes.md
+          # At most one draft stays open for review. Only drafts are deleted, never published
+          # releases. Version numbering counts drafts, so deleting older ones cannot make N repeat
+          # (the new draft keeps the highest N).
+          $drafts = gh release list --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName'
+          foreach ($old in $drafts | Where-Object { $_ -ne $env:TAG }) {
+            gh release delete $old --yes
+          }

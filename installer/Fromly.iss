@@ -72,15 +72,20 @@ begin
     end;
 end;
 
-function RunInstallScript(const Verb: String): Boolean;
+var
+  RegisterFailed: Boolean;
+
+// Quiet is for best-effort calls whose failure must not add a second message box.
+function RunInstallScript(const Verb: String; Quiet: Boolean): Boolean;
 var
   ResultCode: Integer;
 begin
   Result := Exec('powershell.exe',
     '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\Install.ps1') + '" ' + Verb,
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
-  if not Result then
-    SuppressibleMsgBox('Install.ps1 ' + Verb + ' failed. See the setup log for details.', mbError, MB_OK, IDOK);
+  if not Result and not Quiet then
+    SuppressibleMsgBox('Install.ps1 ' + Verb + ' failed.' + #13#10 + 'Setup log: ' + ExpandConstant('{log}') + #13#10 +
+      '(empty if setup was not started with /LOG)', mbError, MB_OK, IDOK);
 end;
 
 function InitializeSetup: Boolean;
@@ -96,12 +101,24 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
-    if not RunInstallScript('register') then
-      Abort;
+    if not RunInstallScript('register', False) then
+    begin
+      // Abort has no effect in ssPostInstall, so roll back by hand and report through the exit code.
+      RegisterFailed := True;
+      RunInstallScript('unregister', True);
+    end;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if RegisterFailed then
+    Result := 1
+  else
+    Result := 0;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
-    RunInstallScript('unregister');
+    RunInstallScript('unregister', False);
 end;

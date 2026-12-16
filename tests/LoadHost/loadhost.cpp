@@ -95,6 +95,10 @@ int wmain() {
 #endif
     printf("loadhost %s, elevated=%s\n", arch, IsElevated() ? "yes" : "no");
 
+    // The CLR's wrapper may release the app after OnConnection returns (GC, CoUninitialize),
+    // so it must outlive the whole COM session, not just the block that uses it.
+    DummyApp app;
+
     if (Report("CoInitializeEx (STA)", CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) != S_OK) return 1;
 
     CLSID clsid;
@@ -105,20 +109,23 @@ int wmain() {
     if (SUCCEEDED(hr)) hr = Report("QueryInterface IRibbonExtensibility", ext->QueryInterface(IID_IRibbonExtensibility, reinterpret_cast<void**>(&ribbon)));
 
     if (SUCCEEDED(hr)) {
-        DummyApp app;
         SAFEARRAY* custom = SafeArrayCreateVector(VT_VARIANT, 0, 0);
-        Report("OnConnection (startup, dummy app)", ext->OnConnection(&app, 1, nullptr, &custom));
-        Report("OnStartupComplete", ext->OnStartupComplete(&custom));
+        if (custom == nullptr) {
+            Fail("SafeArrayCreateVector", "FAILED out of memory");
+        } else {
+            Report("OnConnection (startup, dummy app)", ext->OnConnection(&app, 1, nullptr, &custom));
+            Report("OnStartupComplete", ext->OnStartupComplete(&custom));
 
-        BSTR id = SysAllocString(L"Microsoft.Outlook.Mail.Compose");
-        BSTR xml = nullptr;
-        if (SUCCEEDED(Report("GetCustomUI", ribbon->GetCustomUI(id, &xml)))) CheckRibbonXml(xml);
-        SysFreeString(id);
-        SysFreeString(xml);
+            BSTR id = SysAllocString(L"Microsoft.Outlook.Mail.Compose");
+            BSTR xml = nullptr;
+            if (SUCCEEDED(Report("GetCustomUI", ribbon->GetCustomUI(id, &xml)))) CheckRibbonXml(xml);
+            SysFreeString(id);
+            SysFreeString(xml);
 
-        Report("OnBeginShutdown", ext->OnBeginShutdown(&custom));
-        Report("OnDisconnection (host shutdown)", ext->OnDisconnection(0, &custom));
-        SafeArrayDestroy(custom);
+            Report("OnBeginShutdown", ext->OnBeginShutdown(&custom));
+            Report("OnDisconnection (host shutdown)", ext->OnDisconnection(0, &custom));
+            SafeArrayDestroy(custom);
+        }
     }
 
     if (ribbon) ribbon->Release();
