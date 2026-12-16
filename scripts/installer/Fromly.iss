@@ -42,7 +42,12 @@ Name: "sv"; MessagesFile: "compiler:Languages\Swedish.isl"
 
 [Files]
 Source: "{#DllPath}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\install\Install.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Install.ps1"; DestDir: "{app}"; Flags: ignoreversion
+
+; A folder left by a manual install (Install.ps1 install) predates setup, so Inno would not
+; remove it on its own.
+[UninstallDelete]
+Type: dirifempty; Name: "{app}"
 
 [Code]
 function OutlookRunning: Boolean;

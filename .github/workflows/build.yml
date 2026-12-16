@@ -42,7 +42,7 @@ jobs:
           # A failing gh must stop the step; an empty tag list would reuse version 1.
           $PSNativeCommandUseErrorActionPreference = $true
           $tags = @(git tag -l) + @(gh release list --limit 1000 --json tagName --jq '.[].tagName')
-          $tag = ./build/Get-NextVersion.ps1 -Tags $tags
+          $tag = ./scripts/release/Get-NextVersion.ps1 -Tags $tags
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
 
@@ -72,7 +72,7 @@ jobs:
           }
 
       - name: Build installer
-        run: ./installer/Build-Installer.ps1 -Version $env:VERSION -Tag $env:TAG -DllPath src/Fromly/bin/Release/net48/Fromly.dll -OutDir dist
+        run: ./scripts/installer/Build-Installer.ps1 -Version $env:VERSION -Tag $env:TAG -DllPath src/Fromly/bin/Release/net48/Fromly.dll -OutDir dist
 
       # The runner is elevated and COM ignores per-user class keys then, so the hosts use a
       # machine-wide copy of the registration that points at the DLL the installer placed.
@@ -102,11 +102,11 @@ jobs:
               Invoke-Install unregister
             }
           }
-          ./installer/Test-Installer.ps1 -Setup "$env:GITHUB_WORKSPACE\dist\Fromly-Setup-$env:TAG.exe" -BeforeUninstall $loadTest.GetNewClosure()
+          ./scripts/installer/Test-Installer.ps1 -Setup "$env:GITHUB_WORKSPACE\dist\Fromly-Setup-$env:TAG.exe" -BeforeUninstall $loadTest.GetNewClosure()
 
       - name: Package
         run: |
-          Compress-Archive -DestinationPath "dist/Fromly-$env:TAG.zip" -Path src/Fromly/bin/Release/net48/Fromly.dll, install/Install.ps1, README.md
+          Compress-Archive -DestinationPath "dist/Fromly-$env:TAG.zip" -Path src/Fromly/bin/Release/net48/Fromly.dll, scripts/Install.ps1, README.md
           Copy-Item src/Fromly/bin/Release/net48/Fromly.dll dist/
           # Unsigned downloads: let people verify them against the release page.
           # LF endings (not Set-Content's CRLF) so `sha256sum -c` works on Linux.
@@ -145,7 +145,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           # Notes cover everything since the last published release, drafts not yet published included.
           $last = gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty'
-          ./build/New-Changelog.ps1 -Since "$last" -To $env:GITHUB_SHA -OutFile notes.md
+          ./scripts/release/New-Changelog.ps1 -Since "$last" -To $env:GITHUB_SHA -OutFile notes.md
           $assets = (Get-ChildItem dist -File).FullName
           gh release create $env:TAG @assets --draft --title $env:TAG --target $env:GITHUB_SHA --notes-file notes.md
           # At most one draft stays open for review. Only drafts are deleted, never published

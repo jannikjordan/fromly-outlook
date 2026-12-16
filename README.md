@@ -89,7 +89,7 @@ dotnet build Fromly.sln -c Release
 dotnet test
 ```
 
-The add-in targets .NET Framework 4.8. The installer needs Inno Setup 6 and is built with `installer/Build-Installer.ps1`.
+The add-in targets .NET Framework 4.8. The installer needs Inno Setup 6 and is built with `scripts/installer/Build-Installer.ps1`.
 
 ## Releases
 
