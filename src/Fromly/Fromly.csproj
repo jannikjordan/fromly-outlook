@@ -29,7 +29,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="UI\Ribbon.xml" LogicalName="Fromly.Ribbon.xml" />
-    <EmbeddedResource Include="..\..\lang\*.json" LogicalName="Fromly.lang.%(Filename).json" />
+    <EmbeddedResource Include="lang\*.json" LogicalName="Fromly.lang.%(Filename).json" />
   </ItemGroup>
 
   <ItemGroup>

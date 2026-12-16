@@ -42,7 +42,7 @@ Name: "sv"; MessagesFile: "compiler:Languages\Swedish.isl"
 
 [Files]
 Source: "{#DllPath}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\install\Install.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
 function OutlookRunning: Boolean;

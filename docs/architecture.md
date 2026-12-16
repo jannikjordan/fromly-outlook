@@ -101,7 +101,7 @@ Saving writes a temporary file and replaces the original, so a crash cannot leav
 
 ## Language packs
 
-Packs are the JSON files in `lang/` (flat key to text maps). The project embeds them as resources named `Fromly.lang.<code>.json`, so adding a language means adding a file.
+Packs are the JSON files in `src/Fromly/lang/` (flat key to text maps). The project embeds them as resources named `Fromly.lang.<code>.json`, so adding a language means adding a file.
 
 `Localizer.For` takes a list of cultures in order of preference. `Connect` passes Outlook's UI language (`Application.LanguageSettings.LanguageID(msoLanguageIDUI)`, read late bound) first, then the process UI culture. For each culture the localizer tries the full name (for example `de-at`), then the two-letter code (`de`). The first one with an embedded pack wins. If none matches, the language is English.
 
@@ -109,7 +109,7 @@ English is the reference pack. A key that is missing in the chosen pack falls ba
 
 ## Installer and registration
 
-All registry work lives in `install/Install.ps1`. The Inno Setup installer (`installer/Fromly.iss`) does not duplicate it. It copies `Fromly.dll` and `Install.ps1` to `%LOCALAPPDATA%\Programs\Fromly` (per-user setup, `PrivilegesRequired=lowest`) and runs `Install.ps1 register` after the files are in place. Uninstall runs `Install.ps1 unregister`. The wizard refuses to continue while `OUTLOOK.EXE` is running. `AppId` must never change, because upgrades and the uninstall entry depend on it.
+All registry work lives in `scripts/Install.ps1`. The Inno Setup installer (`scripts/installer/Fromly.iss`) does not duplicate it. It copies `Fromly.dll` and `Install.ps1` to `%LOCALAPPDATA%\Programs\Fromly` (per-user setup, `PrivilegesRequired=lowest`) and runs `Install.ps1 register` after the files are in place. Uninstall runs `Install.ps1 unregister`. The wizard refuses to continue while `OUTLOOK.EXE` is running. `AppId` must never change, because upgrades and the uninstall entry depend on it.
 
 For admins, `Install.ps1 install` copies the DLL itself and then registers it. `--machine` writes only the COM class keys, under HKLM instead of HKCU (see CI). The Outlook add-in key is per user and never touched by `--machine`. `--dry-run` prints the steps.
 
@@ -120,7 +120,7 @@ For admins, `Install.ps1 install` copies the DLL itself and then registers it. `
 1. Restores, builds (Release, with the version from the release tag) and runs the unit tests.
 2. Builds the native load host in x64 and x86 (`tests/LoadHost`).
 3. Builds the installer.
-4. Installs it silently, loads the add-in with the load host, then uninstalls it (`installer/Test-Installer.ps1`), checking the registry and files at each step.
+4. Installs it silently, loads the add-in with the load host, then uninstalls it (`scripts/installer/Test-Installer.ps1`), checking the registry and files at each step.
 5. Packages the zip, the DLL, the installer and `SHA256SUMS.txt`.
 
 The load host (`loadhost.cpp`) imitates Outlook's COM calls without Outlook: `CLSIDFromProgID`, `CoCreateInstance` in process, `QueryInterface` for `IRibbonExtensibility`, then `OnConnection`, `OnStartupComplete`, `GetCustomUI`, `OnBeginShutdown`, `OnDisconnection`. It checks that the returned ribbon XML parses and has the root `customUI`. It is built for both x64 and x86, because each bitness reads a different registry view. It passes a dummy application object that is not an Outlook `Application`, so `OnConnection` fails on purpose and logs "OnConnection failed". The test checks that log line to prove the add-in code ran. The same run fails if a COM interface has methods in the wrong order, which is the mistake it was written to catch.
@@ -131,9 +131,9 @@ The CI runner is elevated, and COM ignores per-user class registrations for an e
 
 On a push to `main`:
 
-1. The `version` job collects existing git tags and release tags (drafts included) and runs `build/Get-NextVersion.ps1`. The result is `vYYYY.MM.N`: the current UTC year and month, and one more than the highest N already used in that month (1 if there is none).
+1. The `version` job collects existing git tags and release tags (drafts included) and runs `scripts/release/Get-NextVersion.ps1`. The result is `vYYYY.MM.N`: the current UTC year and month, and one more than the highest N already used in that month (1 if there is none).
 2. The `build` job builds with that version and runs all the checks above. Pull requests build as `dev` with version 0.0.0.
-3. The `release` job runs `build/New-Changelog.ps1` and creates a draft GitHub release with all build outputs attached.
+3. The `release` job runs `scripts/release/New-Changelog.ps1` and creates a draft GitHub release with all build outputs attached.
 
 The changelog covers the commits (merge commits excluded) since the last published release, so drafts that were never published are included. Conventional commit prefixes pick the heading: `feat` goes under Features, `fix` under Fixes, everything else under Other. Publishing the draft creates the tag.
 

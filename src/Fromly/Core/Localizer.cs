@@ -7,7 +7,7 @@ using System.Reflection;
 namespace Fromly.Core
 {
     /// <summary>
-    /// Language packs are JSON files from lang/, embedded at build time. English is the
+    /// Language packs are JSON files from src/Fromly/lang/, embedded at build time. English is the
     /// reference pack and the fallback for every missing key.
     /// </summary>
     internal sealed class Localizer
