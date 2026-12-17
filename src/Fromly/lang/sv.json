@@ -25,6 +25,8 @@
   "add.duplicate": "Adressen finns redan i listan.",
   "error.title": "Standardavsändare",
   "error.settings": "Det gick inte att spara inställningarna. Mer information finns i loggfilen.",
+  "diagnostics.anonymized": "Anonymiserad rapport (att dela)",
+  "diagnostics.full": "Fullständig rapport",
   "diagnostics.saved": "Diagnostikrapporten sparades här:\n{0}",
   "diagnostics.failed": "Diagnostikrapporten kunde inte skrivas. Detaljer finns i loggfilen."
 }

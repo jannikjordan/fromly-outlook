@@ -25,6 +25,8 @@
   "add.duplicate": "Tato adresa už v seznamu je.",
   "error.title": "Výchozí odesílatel",
   "error.settings": "Nastavení se nepodařilo uložit. Podrobnosti jsou v souboru protokolu.",
+  "diagnostics.anonymized": "Anonymizovaná zpráva (ke sdílení)",
+  "diagnostics.full": "Úplná zpráva",
   "diagnostics.saved": "Diagnostická zpráva byla uložena sem:\n{0}",
   "diagnostics.failed": "Diagnostickou zprávu se nepodařilo zapsat. Podrobnosti najdete v souboru protokolu."
 }

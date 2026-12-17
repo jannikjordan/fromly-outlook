@@ -13,7 +13,7 @@ namespace Fromly.UI
     {
         private readonly Localizer _text;
         private readonly Func<List<SenderCandidate>> _discover;
-        private readonly Func<string> _diagnose;
+        private readonly Func<bool, string> _diagnose;
         private readonly ProfileSettings _settings;
         private readonly FlowLayoutPanel _list;
         private readonly CheckBox _replies;
@@ -23,7 +23,7 @@ namespace Fromly.UI
         /// <summary>The edited settings after the user pressed Save.</summary>
         internal ProfileSettings Result { get; private set; }
 
-        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover, Func<string> diagnose)
+        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover, Func<bool, string> diagnose)
         {
             _text = text;
             _discover = discover;
@@ -65,8 +65,12 @@ namespace Fromly.UI
             add.Click += (s, e) => AddAddress();
             var refresh = new Button { Text = text["dialog.refresh"], AutoSize = true };
             refresh.Click += (s, e) => Reload();
-            var diagnostics = new Button { Text = text["dialog.diagnostics"], AutoSize = true };
-            diagnostics.Click += (s, e) => RunDiagnostics();
+            // One button, two reports: the anonymized one is meant for sharing, so it comes first.
+            var diagnosticsMenu = new ContextMenuStrip();
+            diagnosticsMenu.Items.Add(text["diagnostics.anonymized"], null, (s, e) => RunDiagnostics(true));
+            diagnosticsMenu.Items.Add(text["diagnostics.full"], null, (s, e) => RunDiagnostics(false));
+            var diagnostics = new Button { Text = text["dialog.diagnostics"] + " \u25BE", AutoSize = true };
+            diagnostics.Click += (s, e) => diagnosticsMenu.Show(diagnostics, new Point(0, diagnostics.Height));
             var tools = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 38, Padding = new Padding(0, 6, 0, 0) };
             tools.Controls.AddRange(new Control[] { add, refresh, diagnostics });
 
@@ -127,13 +131,13 @@ namespace Fromly.UI
         }
 
         // Writes the report and opens it; if no app opens .txt files, shows where it is.
-        private void RunDiagnostics()
+        private void RunDiagnostics(bool anonymize)
         {
             string path = null;
             UseWaitCursor = true;
             try
             {
-                path = _diagnose();
+                path = _diagnose(anonymize);
                 Process.Start(path);
             }
             catch (Exception ex)

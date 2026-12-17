@@ -25,6 +25,8 @@
   "add.duplicate": "This address is already in the list.",
   "error.title": "Default sender",
   "error.settings": "Your settings couldn't be saved. Details are in the log file.",
+  "diagnostics.anonymized": "Anonymized report (to share)",
+  "diagnostics.full": "Full report",
   "diagnostics.saved": "The diagnostics report was saved here:\n{0}",
   "diagnostics.failed": "The diagnostics report couldn't be written. Details are in the log file."
 }

@@ -49,10 +49,15 @@ namespace Fromly.Outlook
                 }
             }
 
-            foreach (Ol.Store store in _app.Session.Stores)
+            // By index, not foreach: a data file that is missing or damaged throws when it is
+            // reached, and inside foreach that would end the loop and hide every later store.
+            var stores = _app.Session.Stores;
+            var count = stores.Count;
+            for (var i = 1; i <= count; i++)
             {
                 try
                 {
+                    var store = stores[i];
                     var type = store.ExchangeStoreType;
                     if (type != Ol.OlExchangeStoreType.olExchangeMailbox &&
                         type != Ol.OlExchangeStoreType.olAdditionalExchangeMailbox)
@@ -70,7 +75,7 @@ namespace Fromly.Outlook
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Skipping a store during discovery", ex);
+                    Log.Error($"Skipping store {i} of {count} during discovery", ex);
                 }
             }
             return result;

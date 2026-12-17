@@ -86,11 +86,16 @@ An Outlook started with "Run as administrator" does not see add-ins registered f
 
 ### Shared mailboxes are missing, or Outlook shows an error about a data file
 
-Click Diagnostics in the "Default sender" dialog. Fromly writes a report to `%LOCALAPPDATA%\Fromly\diagnostics-<date>-<time>.txt` and opens it. It lists every account and store in the profile, the mailbox owner of each Exchange mailbox, the shared mailboxes Exchange reports through autodiscover and the addresses stored in the Outlook profile. Stores that are not Exchange mailboxes are not opened.
+Click Diagnostics in the "Default sender" dialog and choose a report. Fromly writes it to `%LOCALAPPDATA%\Fromly\diagnostics-<date>-<time>.txt` and opens it. It lists every account and store in the profile, the mailbox owner of each Exchange mailbox, the shared mailboxes Exchange reports through autodiscover and the addresses stored in the Outlook profile. Stores that are not Exchange mailboxes are not opened.
 
 Each line is written as soon as it is read. If Outlook shows a message while the report runs, open the file before you close the message: its last line shows which call caused it.
 
-The report contains mailbox names and addresses. Review it before you share it.
+There are two reports:
+
+- **Anonymized report (to share):** names, addresses, host names and file paths are replaced by placeholders such as `name1`, `user2@domain1.example` and `C:\...\file1.pst`. The same value always gets the same placeholder, so the report still shows which mailboxes belong together. Glance over it before you send it: free text that Outlook returns may still hold a name Fromly does not know about.
+- **Full report:** the real values, for your own troubleshooting. It contains mailbox names and addresses.
+
+If Outlook says a `.pst` file cannot be found when it starts, the profile still lists a data file that was moved or deleted. Outlook shows this itself, also without Fromly. Remove the entry under File > Account Settings > Account Settings > Data Files, or point it to the file's new place.
 
 ## Uninstall
 

@@ -2,6 +2,8 @@ name: build
 
 on:
   pull_request:
+    # closed: deletes the PR's test installers, see pr-build.
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
 
@@ -49,8 +51,10 @@ jobs:
   build:
     needs: version
     # version is skipped on pull requests; a skipped dependency would skip this job too.
-    if: ${{ !cancelled() && needs.version.result != 'failure' }}
+    if: ${{ !cancelled() && needs.version.result != 'failure' && github.event.action != 'closed' }}
     runs-on: windows-latest
+    outputs:
+      setup-url: ${{ steps.setup.outputs.artifact-url }}
     env:
       TAG: ${{ needs.version.outputs.tag || 'dev' }}
       VERSION: ${{ needs.version.outputs.version || '0.0.0' }}
@@ -119,7 +123,46 @@ jobs:
           name: fromly-release
           path: dist/*
           if-no-files-found: error
+          # Main copies the files into the draft release, so its artifact is only a hand-over.
+          retention-days: ${{ github.event_name == 'push' && 1 || 7 }}
+      # Pull requests: the installer on its own, not zipped, so the PR comment links straight to it.
+      - id: setup
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/Fromly-Setup-${{ env.TAG }}.exe
+          archive: false
+          if-no-files-found: error
           retention-days: 7
+
+  # Pull requests from this repository: one comment with the latest installer's link, and only the
+  # latest build's artifacts kept. On close, all of the PR's artifacts are deleted. Fork PRs get a
+  # read-only token, so they are skipped.
+  pr-build:
+    needs: build
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && (needs.build.result == 'success' || github.event.action == 'closed') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      SETUP_URL: ${{ needs.build.outputs.setup-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ github.event.action != 'closed' }}
+        run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -RunId $env:GITHUB_RUN_ID -SetupUrl $env:SETUP_URL -Sha $env:SHA
+      - if: ${{ github.event.action == 'closed' }}
+        run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -Closed
 
   # Main only: a draft release for the owner to review and publish. Publishing creates the tag.
   release:

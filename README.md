@@ -94,3 +94,5 @@ The add-in targets .NET Framework 4.8. The installer needs Inno Setup 6 and is b
 ## Releases
 
 Each merge to `main` builds the add-in and creates a draft release named `vYYYY.MM.N` (year, month, running number). The release notes are generated from the commit messages since the last published release. A maintainer reviews and publishes the draft. Publishing creates the tag; only the newest draft is kept.
+
+Each pull request from this repository gets one comment with a link to `Fromly-Setup-dev.exe` from its latest build, for testing before the merge. CI keeps only that build: a new push deletes the artifacts of the older runs, and closing the pull request deletes all of them. Pull request artifacts expire after 7 days, the artifact of a `main` build after 1 day (its files are kept in the draft release).

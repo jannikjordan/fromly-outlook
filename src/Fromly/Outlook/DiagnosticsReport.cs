@@ -26,26 +26,32 @@ namespace Fromly.Outlook
         private readonly Ol.Application _app;
         private readonly OutlookProfile _profile;
         private readonly ProfileSettings _settings;
+        private readonly Anonymizer _mask;
         private readonly string _path;
 
         // Delivery store IDs of Exchange accounts, to show which stores discovery treats as accounts.
         private readonly Dictionary<string, string> _deliveryStores = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        private DiagnosticsReport(Ol.Application app, OutlookProfile profile, ProfileSettings settings, string path)
+        private DiagnosticsReport(Ol.Application app, OutlookProfile profile, ProfileSettings settings, bool anonymize, string path)
         {
             _app = app;
             _profile = profile;
             _settings = settings;
+            _mask = new Anonymizer(anonymize);
             _path = path;
         }
 
-        /// <summary>Writes the report next to the log file and returns its path.</summary>
-        internal static string Run(Ol.Application app, OutlookProfile profile, ProfileSettings settings)
+        /// <summary>
+        /// Writes the report next to the log file and returns its path. Anonymized, every name,
+        /// address, host and path is replaced by a placeholder, so the report can be shared.
+        /// </summary>
+        internal static string Run(Ol.Application app, OutlookProfile profile, ProfileSettings settings, bool anonymize)
         {
-            var path = Path.Combine(Path.GetDirectoryName(Log.FilePath), $"diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+            var kind = anonymize ? "-anonymized" : "";
+            var path = Path.Combine(Path.GetDirectoryName(Log.FilePath), $"diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}{kind}.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             Log.Info("Diagnostics started: " + path);
-            new DiagnosticsReport(app, profile, settings, path).Write();
+            new DiagnosticsReport(app, profile, settings, anonymize, path).Write();
             Log.Info("Diagnostics finished");
             return path;
         }
@@ -54,21 +60,23 @@ namespace Fromly.Outlook
         {
             Section("Fromly diagnostics", () =>
             {
-                Line("Contains account names, mailbox names and addresses. Review it before you share it.");
+                Line(_mask.Enabled
+                    ? "Anonymized: names, addresses, hosts and paths are placeholders; the same value always gets the same placeholder."
+                    : "Contains account names, mailbox names and addresses. Review it before you share it.");
                 Line("Written: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 Line("Add-in: " + Assembly.GetExecutingAssembly().GetName().Version);
                 Field("Outlook", () => _app.Version);
-                Field("Profile", () => _profile.ProfileName);
+                Field("Profile", () => _mask.Name(_profile.ProfileName));
                 Field("Session.ExchangeConnectionMode", () => _app.Session.ExchangeConnectionMode);
-                Field("Session.DefaultStore", () => _app.Session.DefaultStore?.DisplayName);
-                Field("Session.CurrentUser", () => _app.Session.CurrentUser?.Name);
+                Field("Session.DefaultStore", () => _mask.Name(_app.Session.DefaultStore?.DisplayName));
+                Field("Session.CurrentUser", () => _mask.Name(_app.Session.CurrentUser?.Name));
                 Field("CurrentUser SMTP", () => _app.Session.CurrentUser?.AddressEntry?.GetExchangeUser()?.PrimarySmtpAddress);
             });
             Section("Settings", () =>
             {
-                Line("Default sender: " + _settings.DefaultSender);
+                Line("Default sender: " + _mask.Text(_settings.DefaultSender));
                 Line("Apply to replies and forwards: " + _settings.ApplyToRepliesAndForwards);
-                Line("Added addresses: " + string.Join(", ", _settings.ManualAddresses));
+                Line("Added addresses: " + _mask.Text(string.Join(", ", _settings.ManualAddresses)));
             });
             Section("Accounts", WriteAccounts);
             Section("Stores", WriteStores);
@@ -78,7 +86,8 @@ namespace Fromly.Outlook
                 Line("The dialog's own discovery; it reads DeliveryStore of every account and ExchangeStoreType of every store.");
                 foreach (var c in _profile.Discover())
                 {
-                    Line($"{c.Kind}: {c.Label}{(c.Resolved ? "" : " (address not found)")}");
+                    var address = c.Resolved ? _mask.Text(c.Address) : _mask.Name(c.Address) + " (address not found)";
+                    Line($"{c.Kind}: {address}; name {_mask.Name(c.DisplayName)}");
                 }
             });
             Line("");
@@ -99,7 +108,7 @@ namespace Fromly.Outlook
                 {
                     continue;
                 }
-                Field("  DisplayName", () => account.DisplayName);
+                Field("  DisplayName", () => _mask.Name(account.DisplayName));
                 Field("  SmtpAddress", () => account.SmtpAddress);
                 var type = Field("  AccountType", () => account.AccountType);
                 if (!(type is Ol.OlAccountType accountType) || accountType != Ol.OlAccountType.olExchange)
@@ -113,7 +122,7 @@ namespace Fromly.Outlook
                 var store = (Ol.Store)Field("  DeliveryStore", () => account.DeliveryStore, show: false);
                 if (store != null)
                 {
-                    Field("  DeliveryStore.DisplayName", () => store.DisplayName);
+                    Field("  DeliveryStore.DisplayName", () => _mask.Name(store.DisplayName));
                     var id = Field("  DeliveryStore.StoreID", () => store.StoreID, show: false) as string;
                     if (id != null)
                     {
@@ -139,8 +148,8 @@ namespace Fromly.Outlook
                 Line("  AlternateMailboxes: " + mailboxes.Count);
                 foreach (var m in mailboxes)
                 {
-                    Line($"    Type={m.Type}; DisplayName={m.DisplayName}; SmtpAddress={m.SmtpAddress}; " +
-                         $"OwnerSmtpAddress={m.OwnerSmtpAddress}; LegacyDN={m.LegacyDn}");
+                    Line($"    Type={m.Type}; DisplayName={_mask.Name(m.DisplayName)}; SmtpAddress={_mask.Text(m.SmtpAddress)}; " +
+                         $"OwnerSmtpAddress={_mask.Text(m.OwnerSmtpAddress)}; LegacyDN={_mask.Name(m.LegacyDn)}");
                 }
             }
             catch (Exception ex)
@@ -164,16 +173,16 @@ namespace Fromly.Outlook
                     continue;
                 }
                 // Profile values first: they do not need the store to be open.
-                Field("  DisplayName", () => store.DisplayName);
-                Field("  FilePath", () => store.FilePath);
+                Field("  DisplayName", () => _mask.Name(store.DisplayName));
+                Field("  FilePath", () => _mask.Path(store.FilePath));
                 Field("  IsDataFileStore", () => store.IsDataFileStore);
                 var id = Field("  StoreID", () => store.StoreID, show: false) as string;
                 if (id != null)
                 {
-                    Line($"  StoreID: {id.Length / 2} bytes; strings: {string.Join(" | ", MailboxHints.Strings(MailboxHints.FromHex(id)))}");
+                    Line($"  StoreID: {id.Length / 2} bytes; strings: {BinaryStrings(id)}");
                     if (_deliveryStores.TryGetValue(id, out var owner))
                     {
-                        Line("  Delivery store of account: " + owner);
+                        Line("  Delivery store of account: " + _mask.Text(owner));
                     }
                 }
                 var type = Field("  ExchangeStoreType", () => store.ExchangeStoreType);
@@ -194,19 +203,19 @@ namespace Fromly.Outlook
             {
                 return;
             }
-            Field("  PR_MAILBOX_OWNER_NAME", () => accessor.GetProperty(MailboxOwnerName));
+            Field("  PR_MAILBOX_OWNER_NAME", () => _mask.Name(accessor.GetProperty(MailboxOwnerName) as string));
             var entryId = Field("  PR_MAILBOX_OWNER_ENTRYID", () => accessor.BinaryToString(accessor.GetProperty(MailboxOwnerEntryId)), show: false) as string;
             if (string.IsNullOrEmpty(entryId))
             {
                 return;
             }
-            Line($"  PR_MAILBOX_OWNER_ENTRYID: {entryId.Length / 2} bytes; strings: {string.Join(" | ", MailboxHints.Strings(MailboxHints.FromHex(entryId)))}");
+            Line($"  PR_MAILBOX_OWNER_ENTRYID: {entryId.Length / 2} bytes; strings: {BinaryStrings(entryId)}");
             var entry = (Ol.AddressEntry)Field("  Owner entry", () => _app.Session.GetAddressEntryFromID(entryId), show: false);
             if (entry == null)
             {
                 return;
             }
-            Field("  Owner.Name", () => entry.Name);
+            Field("  Owner.Name", () => _mask.Name(entry.Name));
             Field("  Owner.AddressEntryUserType", () => entry.AddressEntryUserType);
             Field("  Owner.PrimarySmtpAddress", () => entry.GetExchangeUser()?.PrimarySmtpAddress);
         }
@@ -217,7 +226,7 @@ namespace Fromly.Outlook
         {
             var major = (_app.Version ?? "16").Split('.')[0];
             var path = $@"Software\Microsoft\Office\{major}.0\Outlook\Profiles\{_profile.ProfileName}";
-            Line(@"Key: HKCU\" + path);
+            Line(@"Key: HKCU\" + _mask.Text(path));
             using (var root = Registry.CurrentUser.OpenSubKey(path))
             {
                 if (root == null)
@@ -241,7 +250,7 @@ namespace Fromly.Outlook
                     continue;
                 }
                 found++;
-                Line($"  {relative}\\{name} ({key.GetValueKind(name)}): {string.Join(", ", addresses)}");
+                Line($"  {_mask.Text(relative)}\\{_mask.Text(name)} ({key.GetValueKind(name)}): {_mask.Text(string.Join(", ", addresses))}");
             }
             foreach (var child in key.GetSubKeyNames())
             {
@@ -257,7 +266,7 @@ namespace Fromly.Outlook
                 }
                 catch (Exception ex)
                 {
-                    Line($"  {relative}\\{child}: {Describe(ex)}");
+                    Line($"  {_mask.Text(relative)}\\{_mask.Text(child)}: {Describe(ex)}");
                 }
             }
         }
@@ -276,6 +285,10 @@ namespace Fromly.Outlook
                     return Enumerable.Empty<string>();
             }
         }
+
+        // Text runs in an entry ID; they carry server names, mailbox DNs and addresses.
+        private string BinaryStrings(string hex) =>
+            _mask.Text(string.Join(" | ", MailboxHints.Strings(MailboxHints.FromHex(hex))));
 
         private static bool IsMailbox(Ol.OlExchangeStoreType type) =>
             type == Ol.OlExchangeStoreType.olPrimaryExchangeMailbox ||
@@ -304,7 +317,7 @@ namespace Fromly.Outlook
                 var value = read();
                 if (show)
                 {
-                    Line($"{name}: {value ?? "(null)"}");
+                    Line($"{name}: {(value == null ? "(null)" : _mask.Text(value.ToString()))}");
                 }
                 return value;
             }
@@ -327,10 +340,11 @@ namespace Fromly.Outlook
             }
         }
 
-        private static string Describe(Exception ex) =>
+        // Error messages can quote paths and names, so they are anonymized too.
+        private string Describe(Exception ex) =>
             ex is COMException com
-                ? $"ERROR 0x{com.ErrorCode:X8} {com.Message}"
-                : $"ERROR {ex.GetType().Name}: {ex.Message}";
+                ? $"ERROR 0x{com.ErrorCode:X8} {_mask.Text(com.Message)}"
+                : $"ERROR {ex.GetType().Name}: {_mask.Text(ex.Message)}";
 
         private void Line(string text)
         {

@@ -25,6 +25,8 @@
   "add.duplicate": "Cette adresse figure déjà dans la liste.",
   "error.title": "Expéditeur par défaut",
   "error.settings": "Vos paramètres n'ont pas pu être enregistrés. Les détails figurent dans le fichier journal.",
+  "diagnostics.anonymized": "Rapport anonymisé (à partager)",
+  "diagnostics.full": "Rapport complet",
   "diagnostics.saved": "Le rapport de diagnostic a été enregistré ici :\n{0}",
   "diagnostics.failed": "Le rapport de diagnostic n'a pas pu être écrit. Les détails figurent dans le fichier journal."
 }

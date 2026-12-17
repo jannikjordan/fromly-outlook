@@ -103,6 +103,8 @@ The Diagnostics button in the dialog runs `DiagnosticsReport`. It writes a text 
 4. Every value under `HKCU\Software\Microsoft\Office\<version>\Outlook\Profiles\<profile>` that contains an email address (strings, and text runs in binary values), with its key and value name. Outlook does not document where it keeps the addresses typed in the From field ("Other email address"), so this shows where they are. It only reads.
 5. The result of `Discover`, run last because it reads `DeliveryStore` of every account.
 
+The button offers the report in two forms. The anonymized one passes every value through `Anonymizer` (pure, unit tested): display names become `nameN`, addresses `userN@domainN.example` (one placeholder per address and per domain), non-public host names `domainN.example`, paths keep only their root and extension, and the Windows user folder becomes `user`. A name or path seen once is also replaced wherever it shows up later, for example in an error message or in the strings of an entry ID. Public Microsoft hosts stay, since they only show which service a store uses.
+
 Every value is read on its own, and an error is written in its place, with the HRESULT for COM errors. Each line is appended to the file at once, so if a call shows an Outlook dialog or hangs, the file ends at that call. The parsers (`MailboxHints`: hex decoding, string runs in entry IDs, autodiscover XML) are pure and unit tested.
 
 `ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again after the redraw on the inspector's first `Activate`, to show whether Outlook kept the values.
