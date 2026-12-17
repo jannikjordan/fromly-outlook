@@ -90,5 +90,44 @@ namespace Fromly.Tests
 
             Assert.Equal(@"C:\Users\user\AppData\Local\Fromly", mask.Text(@"C:\Users\jane.doe\AppData\Local\Fromly"));
         }
+
+        [Fact]
+        public void DnAliasAndOrganizationAreReplaced()
+        {
+            var mask = new Anonymizer(true);
+            var dn = "EMSMDB.DLL | /o=Fabrikam/ou=Exchange Administrative Group (FYDIBOHF23SPDLT)/cn=Recipients/cn=0123456789abcdef0123456789abcdef-Jane Do";
+            var upper = "/O=FABRIKAM/OU=EXCHANGE ADMINISTRATIVE GROUP (FYDIBOHF23SPDLT)/CN=RECIPIENTS/CN=0123456789ABCDEF0123456789ABCDEF-JANE DO";
+
+            Assert.Equal("EMSMDB.DLL | /o=org1/ou=Exchange Administrative Group (FYDIBOHF23SPDLT)/cn=Recipients/cn=0123456789abcdef0123456789abcdef-alias1", mask.Text(dn));
+            Assert.Equal("/O=org1/OU=EXCHANGE ADMINISTRATIVE GROUP (FYDIBOHF23SPDLT)/CN=RECIPIENTS/CN=0123456789ABCDEF0123456789ABCDEF-alias1", mask.Text(upper));
+        }
+
+        [Fact]
+        public void CutOffAddressInDnIsReplaced()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("/cn=0123456789abcdef0123456789abcdef-alias1", mask.Text("/cn=0123456789abcdef0123456789abcdef-j@fabrik"));
+        }
+
+        [Fact]
+        public void ExchangeOnlineOrganizationStays()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("/o=ExchangeLabs/ou=x", mask.Text("/o=ExchangeLabs/ou=x"));
+        }
+
+        [Fact]
+        public void DataFileInErrorMessageIsReplaced()
+        {
+            var mask = new Anonymizer(true);
+            var message = @"Die Datei ""C:\Users\jane\Downloads\Delivery notes.pst"" ist keine Outlook-Datendatei (.pst).";
+
+            var once = mask.Text(message);
+
+            Assert.Equal(@"Die Datei ""C:\...\file1.pst"" ist keine Outlook-Datendatei (.pst).", once);
+            Assert.Equal(once, mask.Text(once));
+        }
     }
 }

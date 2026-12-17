@@ -22,6 +22,18 @@ namespace Fromly.Core
             @"(?<![A-Za-z0-9.@-])([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,6})(?![A-Za-z0-9-])",
             RegexOptions.CultureInvariant);
 
+        // A data file path inside free text, such as an error message for a damaged .pst.
+        private static readonly Regex DataFilePattern = new Regex(
+            @"(?:[A-Za-z]:\\|\\\\)[^""<>|\r\n]*?\.(?:pst|ost|nst)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        // Exchange DNs end in "/cn=<32 hex digits>-<alias>", and the alias is usually the person's
+        // name; "/o=<organization>" names the company. Entry IDs cut these runs off anywhere.
+        private static readonly Regex DnAliasPattern = new Regex(
+            @"(?<=/cn=[0-9a-f]{32}-)[^/|]+?(?=\s*(?:\||/|$))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        private static readonly Regex DnOrganizationPattern = new Regex(
+            @"(?<=/o=)[^/|]+?(?=\s*(?:\||/|$))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
         private static readonly Regex UserFolderPattern = new Regex(
             @"(?<=\\Users\\)[^\\\s]+", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
@@ -43,6 +55,8 @@ namespace Fromly.Core
         private readonly Dictionary<string, string> _users = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _domains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _organizations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         internal Anonymizer(bool enabled)
         {
@@ -96,6 +110,9 @@ namespace Fromly.Core
             {
                 value = Regex.Replace(value, Regex.Escape(pair.Key), pair.Value.Replace("$", "$$"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             }
+            value = DataFilePattern.Replace(value, m => IsToken(m.Value) ? m.Value : Path(m.Value));
+            value = DnAliasPattern.Replace(value, m => IsToken(m.Value) ? m.Value : Token(_aliases, m.Value, "alias"));
+            value = DnOrganizationPattern.Replace(value, m => IsPublicOrganization(m.Value) ? m.Value : Token(_organizations, m.Value, "org"));
             value = UserFolderPattern.Replace(value, "user");
             value = Addresses(value);
             return HostPattern.Replace(value, m => Host(m.Value));
@@ -115,6 +132,15 @@ namespace Fromly.Core
             }
             return placeholder;
         }
+
+        // Exchange Online's organization is the same for every tenant; placeholders are already safe.
+        private static bool IsPublicOrganization(string organization) =>
+            organization.Equals("ExchangeLabs", StringComparison.OrdinalIgnoreCase) ||
+            IsToken(organization);
+
+        // A placeholder written earlier: Text may see it again, for example in a later line.
+        private static bool IsToken(string value) =>
+            Regex.IsMatch(value, @"(^(name|alias|org)\d+$)|(\\\.\.\.\\file\d+\.)", RegexOptions.CultureInvariant);
 
         private static bool IsPlaceholder(string domain) => domain.EndsWith(".example", StringComparison.OrdinalIgnoreCase);
 
