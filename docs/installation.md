@@ -86,7 +86,7 @@ An Outlook started with "Run as administrator" does not see add-ins registered f
 
 ### Shared mailboxes are missing, or Outlook shows an error about a data file
 
-Click Diagnostics in the "Default sender" dialog. Fromly writes a report to `%LOCALAPPDATA%\Fromly\diagnostics-<date>-<time>.txt` and opens it. It lists every account and store in the profile, the mailbox owner of each Exchange mailbox and the shared mailboxes Exchange reports through autodiscover. Stores that are not Exchange mailboxes are not opened.
+Click Diagnostics in the "Default sender" dialog. Fromly writes a report to `%LOCALAPPDATA%\Fromly\diagnostics-<date>-<time>.txt` and opens it. It lists every account and store in the profile, the mailbox owner of each Exchange mailbox, the shared mailboxes Exchange reports through autodiscover and the addresses stored in the Outlook profile. Stores that are not Exchange mailboxes are not opened.
 
 Each line is written as soon as it is read. If Outlook shows a message while the report runs, open the file before you close the message: its last line shows which call caused it.
 

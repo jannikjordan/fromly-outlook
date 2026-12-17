@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Fromly.Core
@@ -26,6 +27,8 @@ namespace Fromly.Core
     /// </summary>
     internal static class MailboxHints
     {
+        private static readonly Regex AddressPattern = new Regex(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.CultureInvariant);
+
         /// <summary>Bytes of a hex string such as Store.StoreID; null when it is not hex.</summary>
         internal static byte[] FromHex(string hex)
         {
@@ -62,6 +65,13 @@ namespace Fromly.Core
             AddRuns(result, data, 2, minLength);
             return result.Distinct(StringComparer.Ordinal).ToList();
         }
+
+        /// <summary>Distinct email addresses inside text runs, in order of first appearance.</summary>
+        internal static List<string> Addresses(IEnumerable<string> runs) =>
+            runs.SelectMany(r => AddressPattern.Matches(r).Cast<Match>().Select(m => m.Value))
+                .Where(Address.IsValid)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         /// <summary>The AlternateMailbox entries of an autodiscover response; empty when there are none.</summary>
         internal static List<AlternateMailbox> AlternateMailboxes(string autodiscoverXml)

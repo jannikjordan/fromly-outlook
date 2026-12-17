@@ -100,7 +100,8 @@ The Diagnostics button in the dialog runs `DiagnosticsReport`. It writes a text 
 1. Outlook version, profile, connection mode, default store and current user.
 2. Every account: type and, for Exchange accounts only, connection mode, delivery store and the `AlternateMailboxes` list from `Account.AutoDiscoverXml` (the mailboxes Exchange automaps for the user). `DeliveryStore` is not read for other account types, because it opens their data file.
 3. Every store, read by index: `DisplayName`, `FilePath`, `IsDataFileStore`, the readable strings inside `StoreID`, then `ExchangeStoreType`. Only stores of a mailbox type (`olPrimaryExchangeMailbox`, `olExchangeMailbox`, `olAdditionalExchangeMailbox`) get `IsCachedExchange` and the `PropertyAccessor` reads: `PR_MAILBOX_OWNER_NAME`, `PR_MAILBOX_OWNER_ENTRYID` and the resolved owner.
-4. The result of `Discover`, run last because it reads `DeliveryStore` of every account.
+4. Every value under `HKCU\Software\Microsoft\Office\<version>\Outlook\Profiles\<profile>` that contains an email address (strings, and text runs in binary values), with its key and value name. Outlook does not document where it keeps the addresses typed in the From field ("Other email address"), so this shows where they are. It only reads.
+5. The result of `Discover`, run last because it reads `DeliveryStore` of every account.
 
 Every value is read on its own, and an error is written in its place, with the HRESULT for COM errors. Each line is appended to the file at once, so if a call shows an Outlook dialog or hangs, the file ends at that call. The parsers (`MailboxHints`: hex decoding, string runs in entry IDs, autodiscover XML) are pure and unit tested.
 

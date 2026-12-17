@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Fromly.Core;
+using Microsoft.Win32;
 using Ol = Microsoft.Office.Interop.Outlook;
 
 namespace Fromly.Outlook
@@ -71,6 +72,7 @@ namespace Fromly.Outlook
             });
             Section("Accounts", WriteAccounts);
             Section("Stores", WriteStores);
+            Section("Addresses in the profile registry", WriteProfileRegistry);
             Section("Discovery result", () =>
             {
                 Line("The dialog's own discovery; it reads DeliveryStore of every account and ExchangeStoreType of every store.");
@@ -207,6 +209,72 @@ namespace Fromly.Outlook
             Field("  Owner.Name", () => entry.Name);
             Field("  Owner.AddressEntryUserType", () => entry.AddressEntryUserType);
             Field("  Owner.PrimarySmtpAddress", () => entry.GetExchangeUser()?.PrimarySmtpAddress);
+        }
+
+        // Outlook does not document where it keeps the From list ("Other email address"), so list
+        // every profile value that contains an address. Read only; nothing is opened or written.
+        private void WriteProfileRegistry()
+        {
+            var major = (_app.Version ?? "16").Split('.')[0];
+            var path = $@"Software\Microsoft\Office\{major}.0\Outlook\Profiles\{_profile.ProfileName}";
+            Line(@"Key: HKCU\" + path);
+            using (var root = Registry.CurrentUser.OpenSubKey(path))
+            {
+                if (root == null)
+                {
+                    Line("Not found.");
+                    return;
+                }
+                var found = 0;
+                ScanKey(root, "", ref found);
+                Line("Values with addresses: " + found);
+            }
+        }
+
+        private void ScanKey(RegistryKey key, string relative, ref int found)
+        {
+            foreach (var name in key.GetValueNames())
+            {
+                var addresses = MailboxHints.Addresses(ValueStrings(key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)));
+                if (addresses.Count == 0)
+                {
+                    continue;
+                }
+                found++;
+                Line($"  {relative}\\{name} ({key.GetValueKind(name)}): {string.Join(", ", addresses)}");
+            }
+            foreach (var child in key.GetSubKeyNames())
+            {
+                try
+                {
+                    using (var sub = key.OpenSubKey(child))
+                    {
+                        if (sub != null)
+                        {
+                            ScanKey(sub, relative + "\\" + child, ref found);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Line($"  {relative}\\{child}: {Describe(ex)}");
+                }
+            }
+        }
+
+        private static IEnumerable<string> ValueStrings(object value)
+        {
+            switch (value)
+            {
+                case string text:
+                    return new[] { text };
+                case string[] lines:
+                    return lines;
+                case byte[] bytes:
+                    return MailboxHints.Strings(bytes);
+                default:
+                    return Enumerable.Empty<string>();
+            }
         }
 
         private static bool IsMailbox(Ol.OlExchangeStoreType type) =>

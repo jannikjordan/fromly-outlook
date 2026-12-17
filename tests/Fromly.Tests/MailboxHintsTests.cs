@@ -50,6 +50,16 @@ namespace Fromly.Tests
         public void StringsOfNullIsEmpty() => Assert.Empty(MailboxHints.Strings(null));
 
         [Fact]
+        public void AddressesFindsEachAddressOnce() =>
+            Assert.Equal(
+                new[] { "team@example.com", "sales@example.co.uk" },
+                MailboxHints.Addresses(new[] { "SMTP:team@example.com", "Sales <sales@example.co.uk>; TEAM@example.com" }));
+
+        [Fact]
+        public void AddressesIgnoresTextWithoutAddresses() =>
+            Assert.Empty(MailboxHints.Addresses(new[] { "emsmdb.dll", "/o=Org/cn=team", "user@host" }));
+
+        [Fact]
         public void AlternateMailboxesReadsEveryEntry()
         {
             const string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
