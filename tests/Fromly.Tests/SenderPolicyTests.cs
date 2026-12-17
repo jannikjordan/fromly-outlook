@@ -123,5 +123,27 @@ namespace Fromly.Tests
             Assert.Equal("reply or forward, option off", replyReason);
             Assert.Equal("default sender is not an account", applyReason);
         }
+
+        [Fact]
+        public void TransportIsTheOnlyExchangeAccount() =>
+            Assert.Equal(Me, SenderPolicy.TransportAccount(new[] { Me }, "team@other.org", ""));
+
+        [Fact]
+        public void TransportIsTheAccountOnTheMailboxDomain() =>
+            Assert.Equal("me@fabrikam.com",
+                SenderPolicy.TransportAccount(new[] { Me, "me@fabrikam.com" }, "team@FABRIKAM.com", Me));
+
+        [Fact]
+        public void TransportFallsBackToTheCurrentAccount() =>
+            Assert.Equal("me@fabrikam.com",
+                SenderPolicy.TransportAccount(new[] { Me, "me@fabrikam.com" }, "team@other.org", "me@fabrikam.com"));
+
+        [Fact]
+        public void TransportIsUnclearWithoutAMatch() =>
+            Assert.Null(SenderPolicy.TransportAccount(new[] { Me, "me@fabrikam.com" }, "team@other.org", ""));
+
+        [Fact]
+        public void TransportIsUnclearWithTwoAccountsOnTheDomain() =>
+            Assert.Null(SenderPolicy.TransportAccount(new[] { Me, "other@example.com" }, Shared, ""));
     }
 }

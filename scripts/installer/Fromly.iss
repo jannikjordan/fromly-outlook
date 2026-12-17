@@ -49,6 +49,15 @@ Source: "..\Install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"
 
+; Install.ps1 writes these keys. If its unregister step fails on uninstall, Inno removes them
+; anyway, so Outlook is not left loading a class whose DLL is gone. Values must match Install.ps1.
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Office\Outlook\Addins\Fromly.Connect"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU64; Subkey: "Software\Classes\Fromly.Connect"; Flags: uninsdeletekey dontcreatekey; Check: IsWin64
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{{DA7AF085-808F-4F67-A2E9-26DB9DD36609}"; Flags: uninsdeletekey dontcreatekey; Check: IsWin64
+Root: HKCU32; Subkey: "Software\Classes\Fromly.Connect"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{{DA7AF085-808F-4F67-A2E9-26DB9DD36609}"; Flags: uninsdeletekey dontcreatekey
+
 [Code]
 function OutlookRunning: Boolean;
 var
@@ -122,8 +131,25 @@ begin
     Result := 0;
 end;
 
+// Settings, log and diagnostics reports hold mailbox names and addresses. Ask before deleting
+// them; silent uninstalls keep them, so a reinstall by IT does not lose the user's choice.
+procedure RemoveUserData;
+begin
+  if UninstallSilent then
+    Exit;
+  if MsgBox('Also delete your Fromly settings, log and diagnostics reports?' + #13#10 +
+      ExpandConstant('{userappdata}\Fromly') + #13#10 + ExpandConstant('{localappdata}\Fromly'),
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  begin
+    DelTree(ExpandConstant('{userappdata}\Fromly'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\Fromly'), True, True, True);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
     RunInstallScript('unregister', False);
+  if CurUninstallStep = usPostUninstall then
+    RemoveUserData;
 end;

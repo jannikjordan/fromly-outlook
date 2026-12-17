@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Text;
 
@@ -25,8 +26,18 @@ namespace Fromly.Core
         [OnDeserialized]
         private void FillNulls(StreamingContext _)
         {
-            DefaultSender = DefaultSender ?? "";
-            ManualAddresses = ManualAddresses ?? new List<string>();
+            // The file may be edited by hand or roam from another PC: keep only what the
+            // dialog itself could have saved.
+            DefaultSender = (DefaultSender ?? "").Trim();
+            if (DefaultSender.Length > Address.MaxLength)
+            {
+                DefaultSender = "";
+            }
+            ManualAddresses = (ManualAddresses ?? new List<string>())
+                .Where(Address.IsValid)
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
     }
 
@@ -41,14 +52,20 @@ namespace Fromly.Core
         [OnDeserialized]
         private void FillNulls(StreamingContext _)
         {
-            Profiles = new Dictionary<string, ProfileSettings>(
-                Profiles ?? new Dictionary<string, ProfileSettings>(), StringComparer.OrdinalIgnoreCase);
+            // A null entry ("Work": null) would otherwise reach the dialog as a null profile.
+            Profiles = (Profiles ?? new Dictionary<string, ProfileSettings>())
+                .Where(p => p.Value != null)
+                .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
         }
     }
 
     /// <summary>Reads and writes %APPDATA%\Fromly\settings.json.</summary>
     internal sealed class SettingsStore
     {
+        // The dialog writes a few hundred bytes per profile; anything this large is not ours.
+        private const long MaxFileBytes = 1024 * 1024;
+
         private readonly string _path;
 
         internal SettingsStore(string path = null)
@@ -87,7 +104,17 @@ namespace Fromly.Core
         {
             try
             {
-                return File.Exists(_path) ? Json.Parse<SettingsFile>(File.ReadAllText(_path)) ?? new SettingsFile() : new SettingsFile();
+                var file = new FileInfo(_path);
+                if (!file.Exists)
+                {
+                    return new SettingsFile();
+                }
+                if (file.Length > MaxFileBytes)
+                {
+                    Log.Info($"Settings file is {file.Length} bytes, more than {MaxFileBytes}: using defaults");
+                    return new SettingsFile();
+                }
+                return Json.Parse<SettingsFile>(File.ReadAllText(_path)) ?? new SettingsFile();
             }
             catch (Exception ex)
             {

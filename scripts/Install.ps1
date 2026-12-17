@@ -11,8 +11,9 @@ Usage:
 
 Close Outlook before install and uninstall. The DLL is taken from the folder of this script.
 register and unregister are what the setup program calls. --machine writes the COM class keys
-under HKLM instead of HKCU (needs admin; for CI, where an elevated process ignores HKCU classes).
---machine touches only those class keys; the Outlook add-in key stays per user.
+under HKLM instead of HKCU (needs admin; CI only, where an elevated process ignores HKCU classes).
+--machine touches only those class keys; the Outlook add-in key stays per user. It refuses to run
+outside CI: a machine-wide class must not point at a DLL in a folder one user can change.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -139,6 +140,10 @@ foreach ($arg in $args) {
 
 if ($machine -and $command -in 'install', 'uninstall') {
     throw "--machine is only valid with register, unregister and status, not $command."
+}
+# GitHub Actions sets CI=true. status only reads, so it stays available everywhere.
+if ($machine -and $command -ne 'status' -and $env:CI -ne 'true') {
+    throw '--machine is for CI only. Install per user without it.'
 }
 
 switch ($command) {

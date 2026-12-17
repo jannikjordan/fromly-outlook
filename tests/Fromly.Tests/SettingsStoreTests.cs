@@ -126,5 +126,30 @@ namespace Fromly.Tests
             Assert.Equal("", loaded.DefaultSender);
             Assert.Empty(loaded.ManualAddresses);
         }
+
+        [Fact]
+        public void NullProfileAndBadEntriesAreDropped()
+        {
+            var path = Path.Combine(_dir, "settings.json");
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(path, "{\"profiles\":{\"Home\":null,\"Work\":{\"defaultSender\":\" team@x.com \",\"manualAddresses\":[null,\"not an address\",\"a@x.com\",\"A@x.com\"]}}}");
+
+            var store = new SettingsStore(path);
+            var work = store.Load("Work");
+
+            Assert.Equal("team@x.com", work.DefaultSender);
+            Assert.Equal(new[] { "a@x.com" }, work.ManualAddresses);
+            Assert.False(store.Load("Home").HasDefault);
+        }
+
+        [Fact]
+        public void OversizedFileYieldsDefaults()
+        {
+            var path = Path.Combine(_dir, "settings.json");
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(path, "{\"profiles\":{\"Work\":{\"defaultSender\":\"team@x.com\"}}}" + new string(' ', 1024 * 1024));
+
+            Assert.False(new SettingsStore(path).Load("Work").HasDefault);
+        }
     }
 }

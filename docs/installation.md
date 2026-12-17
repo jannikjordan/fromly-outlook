@@ -99,7 +99,7 @@ If Outlook says a `.pst` file cannot be found when it starts, the profile still 
 
 ## Uninstall
 
-With the setup program: close Outlook, open Windows Settings, go to Apps, select "Fromly for Outlook" and click Uninstall.
+With the setup program: close Outlook, open Windows Settings, go to Apps, select "Fromly for Outlook" and click Uninstall. It asks whether to delete your settings, log and diagnostics reports too; a silent uninstall (`/VERYSILENT`) keeps them.
 
 With the script: run `.\Install.ps1 uninstall`.
 

@@ -62,7 +62,7 @@ $body = if ($Closed) {
 }
 
 $existing = gh api --paginate "repos/$Repo/issues/$Pr/comments?per_page=100" `
-    --jq ".[] | select(.body | startswith(`"$marker`")) | .id" | Select-Object -First 1
+    --jq ".[] | select(.user.login == `"github-actions[bot]`" and (.body | startswith(`"$marker`"))) | .id" | Select-Object -First 1
 $payload = @{ body = $body } | ConvertTo-Json -Compress
 if ($existing) {
     Invoke-Change "Update comment $existing on #$Pr" { $payload | gh api -X PATCH "repos/$Repo/issues/comments/$existing" --input - | Out-Null }

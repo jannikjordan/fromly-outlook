@@ -95,24 +95,42 @@ namespace Fromly.Outlook
             };
         }
 
-        internal void Apply(Ol.MailItem mail, SenderDecision decision, string sender)
+        /// <summary>Sets the sender; returns false with a reason when it leaves the item alone.</summary>
+        internal bool Apply(Ol.MailItem mail, SenderDecision decision, string sender, out string reason)
         {
+            reason = "";
             switch (decision)
             {
                 case SenderDecision.UseAccount:
                     mail.SendUsingAccount = FindAccount(sender);
-                    break;
+                    return true;
                 case SenderDecision.UseOnBehalf:
-                    mail.SentOnBehalfOfName = sender;
-                    // A shared mailbox is sent through the profile's Exchange account.
-                    var account = Accounts().FirstOrDefault(a => a.AccountType == Ol.OlAccountType.olExchange)
-                                  ?? mail.SendUsingAccount ?? DefaultAccount();
-                    if (account != null)
+                    var account = TransportFor(mail, sender);
+                    if (account == null)
                     {
-                        mail.SendUsingAccount = account;
+                        reason = "no clear Exchange account for this mailbox";
+                        return false;
                     }
-                    break;
+                    mail.SentOnBehalfOfName = sender;
+                    mail.SendUsingAccount = account;
+                    return true;
+                default:
+                    reason = "nothing to apply";
+                    return false;
             }
+        }
+
+        // A shared mailbox is sent through an Exchange account of its organization. A profile
+        // without Exchange keeps the item's account (on behalf then depends on that server).
+        private Ol.Account TransportFor(Ol.MailItem mail, string sender)
+        {
+            var exchange = Accounts().Where(a => a.AccountType == Ol.OlAccountType.olExchange).ToList();
+            if (exchange.Count == 0)
+            {
+                return mail.SendUsingAccount ?? DefaultAccount();
+            }
+            var smtp = SenderPolicy.TransportAccount(exchange.Select(SafeSmtp).ToList(), sender, SafeSmtp(mail.SendUsingAccount));
+            return smtp == null ? null : exchange.First(a => Address.Same(SafeSmtp(a), smtp));
         }
 
         /// <summary>

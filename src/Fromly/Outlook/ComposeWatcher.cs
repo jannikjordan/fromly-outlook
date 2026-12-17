@@ -15,7 +15,7 @@ namespace Fromly.Outlook
         private readonly Func<ProfileSettings> _settings;
         private readonly Ol.Inspectors _inspectors;
         private readonly Ol.Explorers _explorers;
-        private readonly List<Ol.Explorer> _watchedExplorers = new List<Ol.Explorer>();
+        private readonly List<WatchedExplorer> _watchedExplorers = new List<WatchedExplorer>();
         private readonly List<ActivateOnce> _pending = new List<ActivateOnce>();
 
         internal ComposeWatcher(Ol.Application app, OutlookProfile profile, Func<ProfileSettings> settings)
@@ -25,33 +25,66 @@ namespace Fromly.Outlook
             _inspectors = app.Inspectors;
             _explorers = app.Explorers;
 
-            ((Ol.InspectorsEvents_Event)_inspectors).NewInspector += OnNewInspector;
-            ((Ol.ExplorersEvents_Event)_explorers).NewExplorer += WatchExplorer;
-            foreach (Ol.Explorer explorer in _explorers)
+            try
             {
-                WatchExplorer(explorer);
+                ((Ol.InspectorsEvents_Event)_inspectors).NewInspector += OnNewInspector;
+                ((Ol.ExplorersEvents_Event)_explorers).NewExplorer += WatchExplorer;
+                foreach (Ol.Explorer explorer in _explorers)
+                {
+                    WatchExplorer(explorer);
+                }
+            }
+            catch
+            {
+                // Half a subscription would leave handlers that Dispose never sees.
+                Dispose();
+                throw;
             }
         }
 
         public void Dispose()
         {
-            ((Ol.InspectorsEvents_Event)_inspectors).NewInspector -= OnNewInspector;
-            ((Ol.ExplorersEvents_Event)_explorers).NewExplorer -= WatchExplorer;
-            foreach (var explorer in _watchedExplorers)
+            Guard("Unsubscribe inspectors", () => ((Ol.InspectorsEvents_Event)_inspectors).NewInspector -= OnNewInspector);
+            Guard("Unsubscribe explorers", () => ((Ol.ExplorersEvents_Event)_explorers).NewExplorer -= WatchExplorer);
+            foreach (var explorer in _watchedExplorers.ToArray())
             {
-                ((Ol.ExplorerEvents_10_Event)explorer).InlineResponse -= OnInlineResponse;
+                explorer.Detach();
             }
             foreach (var pending in _pending.ToArray())
             {
                 pending.Detach();
             }
-            _watchedExplorers.Clear();
         }
 
         private void WatchExplorer(Ol.Explorer explorer)
         {
-            ((Ol.ExplorerEvents_10_Event)explorer).InlineResponse += OnInlineResponse;
-            _watchedExplorers.Add(explorer);
+            Guard("Watch explorer", () => new WatchedExplorer(this, explorer));
+        }
+
+        /// <summary>InlineResponse hook for one main window, released when the window closes.</summary>
+        private sealed class WatchedExplorer
+        {
+            private readonly ComposeWatcher _owner;
+            private readonly Ol.Explorer _explorer;
+
+            internal WatchedExplorer(ComposeWatcher owner, Ol.Explorer explorer)
+            {
+                _owner = owner;
+                _explorer = explorer;
+                ((Ol.ExplorerEvents_10_Event)_explorer).InlineResponse += _owner.OnInlineResponse;
+                ((Ol.ExplorerEvents_10_Event)_explorer).Close += Detach;
+                _owner._watchedExplorers.Add(this);
+            }
+
+            internal void Detach()
+            {
+                _owner._watchedExplorers.Remove(this);
+                Guard("Unwatch explorer", () =>
+                {
+                    ((Ol.ExplorerEvents_10_Event)_explorer).InlineResponse -= _owner.OnInlineResponse;
+                    ((Ol.ExplorerEvents_10_Event)_explorer).Close -= Detach;
+                });
+            }
         }
 
         // The From field only shows a sender that is set before the window draws, so apply it
@@ -69,17 +102,20 @@ namespace Fromly.Outlook
             catch (Exception ex)
             {
                 Log.Info("NewInspector too early, retrying on Activate: " + ex.Message);
-                new ActivateOnce(this, inspector, "Activate", () =>
+                Guard("Retry on Activate", () => new ActivateOnce(this, inspector, "Activate", () =>
                 {
                     if (inspector.CurrentItem is Ol.MailItem mail)
                     {
                         ApplyDefault("Activate", mail, null, null);
                     }
-                });
+                }));
             }
         }
 
-        /// <summary>One-shot Activate hook for one inspector (Activate has no sender argument).</summary>
+        /// <summary>
+        /// One-shot Activate hook for one inspector (Activate has no sender argument). Released on
+        /// Activate or, if the window closes first, on Close.
+        /// </summary>
         private sealed class ActivateOnce
         {
             private readonly ComposeWatcher _owner;
@@ -94,13 +130,18 @@ namespace Fromly.Outlook
                 _what = what;
                 _action = action;
                 ((Ol.InspectorEvents_10_Event)_inspector).Activate += OnActivate;
+                ((Ol.InspectorEvents_10_Event)_inspector).Close += Detach;
                 _owner._pending.Add(this);
             }
 
             internal void Detach()
             {
-                ((Ol.InspectorEvents_10_Event)_inspector).Activate -= OnActivate;
                 _owner._pending.Remove(this);
+                Guard("Release " + _what, () =>
+                {
+                    ((Ol.InspectorEvents_10_Event)_inspector).Activate -= OnActivate;
+                    ((Ol.InspectorEvents_10_Event)_inspector).Close -= Detach;
+                });
             }
 
             private void OnActivate()
@@ -134,7 +175,11 @@ namespace Fromly.Outlook
             {
                 return;
             }
-            _profile.Apply(mail, decision, settings.DefaultSender);
+            if (!_profile.Apply(mail, decision, settings.DefaultSender, out var skipped))
+            {
+                Log.Info($"{source}: not applied ({skipped})");
+                return;
+            }
             Log.Info($"{source}: after apply, {OutlookProfile.SenderFields(mail)}");
             // Only the first compose window after Outlook starts shows a sender set in
             // NewInspector; later windows keep showing the account until From is redrawn.
