@@ -16,7 +16,7 @@ namespace Fromly.Outlook
         private readonly Ol.Inspectors _inspectors;
         private readonly Ol.Explorers _explorers;
         private readonly List<Ol.Explorer> _watchedExplorers = new List<Ol.Explorer>();
-        private readonly List<PendingInspector> _pending = new List<PendingInspector>();
+        private readonly List<ActivateOnce> _pending = new List<ActivateOnce>();
 
         internal ComposeWatcher(Ol.Application app, OutlookProfile profile, Func<ProfileSettings> settings)
         {
@@ -63,27 +63,38 @@ namespace Fromly.Outlook
             {
                 if (inspector.CurrentItem is Ol.MailItem mail && _settings().HasDefault)
                 {
-                    ApplyDefault(mail, null);
+                    ApplyDefault("NewInspector", mail, null, inspector);
                 }
             }
             catch (Exception ex)
             {
                 Log.Info("NewInspector too early, retrying on Activate: " + ex.Message);
-                _pending.Add(new PendingInspector(this, inspector));
+                new ActivateOnce(this, inspector, "Activate", () =>
+                {
+                    if (inspector.CurrentItem is Ol.MailItem mail)
+                    {
+                        ApplyDefault("Activate", mail, null, null);
+                    }
+                });
             }
         }
 
         /// <summary>One-shot Activate hook for one inspector (Activate has no sender argument).</summary>
-        private sealed class PendingInspector
+        private sealed class ActivateOnce
         {
             private readonly ComposeWatcher _owner;
             private readonly Ol.Inspector _inspector;
+            private readonly string _what;
+            private readonly Action _action;
 
-            internal PendingInspector(ComposeWatcher owner, Ol.Inspector inspector)
+            internal ActivateOnce(ComposeWatcher owner, Ol.Inspector inspector, string what, Action action)
             {
                 _owner = owner;
                 _inspector = inspector;
+                _what = what;
+                _action = action;
                 ((Ol.InspectorEvents_10_Event)_inspector).Activate += OnActivate;
+                _owner._pending.Add(this);
             }
 
             internal void Detach()
@@ -95,13 +106,7 @@ namespace Fromly.Outlook
             private void OnActivate()
             {
                 Detach();
-                Guard("Activate", () =>
-                {
-                    if (_inspector.CurrentItem is Ol.MailItem mail)
-                    {
-                        _owner.ApplyDefault(mail, null);
-                    }
-                });
+                Guard(_what, _action);
             }
         }
 
@@ -111,22 +116,36 @@ namespace Fromly.Outlook
             {
                 if (item is Ol.MailItem mail)
                 {
-                    ApplyDefault(mail, true);
+                    ApplyDefault("InlineResponse", mail, true, null);
                 }
             });
         }
 
-        private void ApplyDefault(Ol.MailItem mail, bool? isReplyOrForward)
+        // Every decision is logged with its reason, and an applied sender is read back right away
+        // and again when the window first activates, to show whether Outlook kept it.
+        private void ApplyDefault(string source, Ol.MailItem mail, bool? isReplyOrForward, Ol.Inspector inspector)
         {
             var settings = _settings();
             var state = _profile.Describe(mail, _profile.DefaultAccount(), isReplyOrForward);
-            var decision = SenderPolicy.Decide(state, settings, a => _profile.FindAccount(a) != null);
+            var decision = SenderPolicy.Decide(state, settings, a => _profile.FindAccount(a) != null, out var reason);
+            Log.Info($"{source}: {decision} ({reason}); reply/forward {state.IsReplyOrForward}, " +
+                     $"account '{state.CurrentAccount}', on behalf '{state.SentOnBehalfOf}', default account '{state.DefaultAccount}'");
             if (decision == SenderDecision.Skip)
             {
                 return;
             }
             _profile.Apply(mail, decision, settings.DefaultSender);
-            Log.Info($"Sender set ({decision}, reply/forward: {state.IsReplyOrForward})");
+            Log.Info($"{source}: after apply, {OutlookProfile.SenderFields(mail)}");
+            // Only the first compose window after Outlook starts shows a sender set in
+            // NewInspector; later windows keep showing the account until From is redrawn.
+            if (inspector != null)
+            {
+                new ActivateOnce(this, inspector, "Activate redraw", () =>
+                {
+                    OutlookProfile.RedrawFrom(mail);
+                    Log.Info($"{source}: From redrawn on first Activate, {OutlookProfile.SenderFields(mail)}");
+                });
+            }
         }
 
         private static void Guard(string what, Action action)

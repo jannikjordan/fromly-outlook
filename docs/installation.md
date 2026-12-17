@@ -72,6 +72,7 @@ An Outlook started with "Run as administrator" does not see add-ins registered f
 | File | Content |
 |------|---------|
 | `%LOCALAPPDATA%\Fromly\addin.log` | Log of the add-in. When it passes 1 MB, the old file is kept as `addin.log.1`. |
+| `%LOCALAPPDATA%\Fromly\diagnostics-*.txt` | Reports written by the Diagnostics button. |
 | `%APPDATA%\Fromly\settings.json` | Your choices, stored per Outlook profile. If the file is broken, Fromly starts with empty settings. |
 | `%LOCALAPPDATA%\Programs\Fromly` | The installed program files. |
 
@@ -81,6 +82,15 @@ An Outlook started with "Run as administrator" does not see add-ins registered f
 - Replies and forwards are skipped unless "Also apply to replies and forwards" is ticked.
 - A mail that already has a sender other than your default account is left alone.
 - Selecting a shared mailbox only preselects it. Sending still needs the Send As or Send on Behalf permission.
+- The log has one line per new mail with the decision and the rule behind it, for example `NewInspector: Skip (reply or forward, option off)`. When the sender was set, two more lines show the sender fields right after setting them and after the From field was redrawn.
+
+### Shared mailboxes are missing, or Outlook shows an error about a data file
+
+Click Diagnostics in the "Default sender" dialog. Fromly writes a report to `%LOCALAPPDATA%\Fromly\diagnostics-<date>-<time>.txt` and opens it. It lists every account and store in the profile, the mailbox owner of each Exchange mailbox, the shared mailboxes Exchange reports through autodiscover and the addresses stored in the Outlook profile. Stores that are not Exchange mailboxes are not opened.
+
+Each line is written as soon as it is read. If Outlook shows a message while the report runs, open the file before you close the message: its last line shows which call caused it.
+
+The report contains mailbox names and addresses. Review it before you share it.
 
 ## Uninstall
 

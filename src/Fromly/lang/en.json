@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Address not found",
   "dialog.add": "Add address",
   "dialog.refresh": "Refresh",
+  "dialog.diagnostics": "Diagnostics",
   "dialog.remove": "Remove",
   "dialog.replies": "Also apply to replies and forwards",
   "dialog.save": "Save",
@@ -23,5 +24,7 @@
   "add.invalid": "Enter a valid email address.",
   "add.duplicate": "This address is already in the list.",
   "error.title": "Default sender",
-  "error.settings": "Your settings couldn't be saved. Details are in the log file."
+  "error.settings": "Your settings couldn't be saved. Details are in the log file.",
+  "diagnostics.saved": "The diagnostics report was saved here:\n{0}",
+  "diagnostics.failed": "The diagnostics report couldn't be written. Details are in the log file."
 }

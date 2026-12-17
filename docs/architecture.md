@@ -52,7 +52,7 @@ flowchart TD
     J --> E
 ```
 
-`ComposeWatcher` subscribes to `Inspectors.NewInspector` and to `InlineResponse` on every explorer (the main windows, including ones opened later). Outlook shows the From field only for a sender that is set before the window is drawn. Setting it later does not refresh the field. So the sender is applied inside `NewInspector`, which fires before the window shows. This was tested on Microsoft 365 Apps 16.0.20625. If the item cannot be read yet, the watcher hooks the inspector's `Activate` event once and tries again there.
+`ComposeWatcher` subscribes to `Inspectors.NewInspector` and to `InlineResponse` on every explorer (the main windows, including ones opened later). The sender is applied inside `NewInspector`, which fires before the window shows. Only the first compose window after Outlook starts shows that value in the From field. Later windows keep showing the account, although `SentOnBehalfOfName` and `SendUsingAccount` hold the new values. Changing `SentOnBehalfOfName` after the window is drawn does not refresh the field either, but assigning `SendUsingAccount`, even to the account it already has, does. So after applying a sender the watcher hooks the inspector's `Activate` event once and assigns the item's account again (`OutlookProfile.RedrawFrom`). This was tested on Microsoft 365 Apps 16.0.20625 with three new mails in a row. If the item cannot be read in `NewInspector`, the watcher applies the sender on the first `Activate` instead.
 
 Inline replies have no inspector. `InlineResponse` fires with the new item, and the watcher treats it as a reply or forward.
 
@@ -92,6 +92,20 @@ COM objects that have event handlers are kept in fields. A garbage-collected wra
 A shared store has no SMTP address of its own. The code reads `PR_MAILBOX_OWNER_ENTRYID` (`0x661B0102`) from the store's `PropertyAccessor`, resolves the entry with `Session.GetAddressEntryFromID`, and takes `GetExchangeUser().PrimarySmtpAddress`. If that fails, the store is listed with its display name, marked "Address not found", and cannot be selected. A failing store is logged and skipped, so one broken mailbox does not empty the list.
 
 If the saved sender is no longer in the list, the dialog shows it disabled with the tag "Not found in profile". The setting itself stays, and the policy still applies it.
+
+## Diagnostics
+
+The Diagnostics button in the dialog runs `DiagnosticsReport`. It writes a text file next to the log with:
+
+1. Outlook version, profile, connection mode, default store and current user.
+2. Every account: type and, for Exchange accounts only, connection mode, delivery store and the `AlternateMailboxes` list from `Account.AutoDiscoverXml` (the mailboxes Exchange automaps for the user). `DeliveryStore` is not read for other account types, because it opens their data file.
+3. Every store, read by index: `DisplayName`, `FilePath`, `IsDataFileStore`, the readable strings inside `StoreID`, then `ExchangeStoreType`. Only stores of a mailbox type (`olPrimaryExchangeMailbox`, `olExchangeMailbox`, `olAdditionalExchangeMailbox`) get `IsCachedExchange` and the `PropertyAccessor` reads: `PR_MAILBOX_OWNER_NAME`, `PR_MAILBOX_OWNER_ENTRYID` and the resolved owner.
+4. Every value under `HKCU\Software\Microsoft\Office\<version>\Outlook\Profiles\<profile>` that contains an email address (strings, and text runs in binary values), with its key and value name. Outlook does not document where it keeps the addresses typed in the From field ("Other email address"), so this shows where they are. It only reads.
+5. The result of `Discover`, run last because it reads `DeliveryStore` of every account.
+
+Every value is read on its own, and an error is written in its place, with the HRESULT for COM errors. Each line is appended to the file at once, so if a call shows an Outlook dialog or hangs, the file ends at that call. The parsers (`MailboxHints`: hex decoding, string runs in entry IDs, autodiscover XML) are pure and unit tested.
+
+`ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again after the redraw on the inspector's first `Activate`, to show whether Outlook kept the values.
 
 ## Settings
 

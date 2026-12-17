@@ -98,14 +98,41 @@ namespace Fromly.Outlook
                     mail.SendUsingAccount = FindAccount(sender);
                     break;
                 case SenderDecision.UseOnBehalf:
-                    // A shared mailbox is sent through the profile's Exchange account.
-                    var exchange = Accounts().FirstOrDefault(a => a.AccountType == Ol.OlAccountType.olExchange);
-                    if (exchange != null && !Address.Same(SafeSmtp(mail.SendUsingAccount), exchange.SmtpAddress))
-                    {
-                        mail.SendUsingAccount = exchange;
-                    }
                     mail.SentOnBehalfOfName = sender;
+                    // A shared mailbox is sent through the profile's Exchange account.
+                    var account = Accounts().FirstOrDefault(a => a.AccountType == Ol.OlAccountType.olExchange)
+                                  ?? mail.SendUsingAccount ?? DefaultAccount();
+                    if (account != null)
+                    {
+                        mail.SendUsingAccount = account;
+                    }
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Assigns the item's account again. Outlook redraws the From field on that, also when
+        /// the account is unchanged; a value set before the window draws is not always shown.
+        /// </summary>
+        internal static void RedrawFrom(Ol.MailItem mail)
+        {
+            var account = mail.SendUsingAccount;
+            if (account != null)
+            {
+                mail.SendUsingAccount = account;
+            }
+        }
+
+        /// <summary>The item's sender fields as text, for the log.</summary>
+        internal static string SenderFields(Ol.MailItem mail)
+        {
+            try
+            {
+                return $"SendUsingAccount '{SafeSmtp(mail.SendUsingAccount)}', SentOnBehalfOfName '{mail.SentOnBehalfOfName}'";
+            }
+            catch (Exception ex)
+            {
+                return "sender fields unreadable: " + ex.Message;
             }
         }
 

@@ -33,31 +33,55 @@ namespace Fromly.Core
     /// <summary>Decides whether and how to change From; no Outlook calls, so it is unit tested.</summary>
     internal static class SenderPolicy
     {
-        internal static SenderDecision Decide(ComposeState item, ProfileSettings settings, Func<string, bool> isAccount)
+        internal static SenderDecision Decide(ComposeState item, ProfileSettings settings, Func<string, bool> isAccount) =>
+            Decide(item, settings, isAccount, out _);
+
+        /// <summary>Same decision, plus the rule that made it, for the log.</summary>
+        internal static SenderDecision Decide(ComposeState item, ProfileSettings settings, Func<string, bool> isAccount, out string reason)
         {
-            if (!settings.HasDefault || !item.IsMail || !item.IsNew)
+            if (!settings.HasDefault)
             {
-                return SenderDecision.Skip;
+                return Skip("no default sender", out reason);
+            }
+            if (!item.IsMail)
+            {
+                return Skip("not a mail item", out reason);
+            }
+            if (!item.IsNew)
+            {
+                return Skip("not a new item", out reason);
             }
             if (item.IsReplyOrForward && !settings.ApplyToRepliesAndForwards)
             {
-                return SenderDecision.Skip;
+                return Skip("reply or forward, option off", out reason);
             }
             // Someone (the user, Outlook or this add-in) already chose a sender: keep it.
             if (!string.IsNullOrWhiteSpace(item.SentOnBehalfOf))
             {
-                return SenderDecision.Skip;
+                return Skip("SentOnBehalfOfName already set", out reason);
             }
             if (!string.IsNullOrWhiteSpace(item.CurrentAccount) && !Address.Same(item.CurrentAccount, item.DefaultAccount))
             {
-                return SenderDecision.Skip;
+                return Skip("another account already selected", out reason);
             }
             if (Address.Same(settings.DefaultSender, item.CurrentAccount) ||
                 (string.IsNullOrWhiteSpace(item.CurrentAccount) && Address.Same(settings.DefaultSender, item.DefaultAccount)))
             {
-                return SenderDecision.Skip;
+                return Skip("default sender already selected", out reason);
             }
-            return isAccount(settings.DefaultSender) ? SenderDecision.UseAccount : SenderDecision.UseOnBehalf;
+            if (isAccount(settings.DefaultSender))
+            {
+                reason = "default sender is an account";
+                return SenderDecision.UseAccount;
+            }
+            reason = "default sender is not an account";
+            return SenderDecision.UseOnBehalf;
+        }
+
+        private static SenderDecision Skip(string why, out string reason)
+        {
+            reason = why;
+            return SenderDecision.Skip;
         }
     }
 

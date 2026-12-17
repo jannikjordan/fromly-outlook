@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Adresa nenalezena",
   "dialog.add": "Přidat adresu",
   "dialog.refresh": "Aktualizovat",
+  "dialog.diagnostics": "Diagnostika",
   "dialog.remove": "Odebrat",
   "dialog.replies": "Použít také pro odpovědi a přeposlání",
   "dialog.save": "Uložit",
@@ -23,5 +24,7 @@
   "add.invalid": "Zadejte platnou e-mailovou adresu.",
   "add.duplicate": "Tato adresa už v seznamu je.",
   "error.title": "Výchozí odesílatel",
-  "error.settings": "Nastavení se nepodařilo uložit. Podrobnosti jsou v souboru protokolu."
+  "error.settings": "Nastavení se nepodařilo uložit. Podrobnosti jsou v souboru protokolu.",
+  "diagnostics.saved": "Diagnostická zpráva byla uložena sem:\n{0}",
+  "diagnostics.failed": "Diagnostickou zprávu se nepodařilo zapsat. Podrobnosti najdete v souboru protokolu."
 }

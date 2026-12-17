@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Adressen blev ikke fundet",
   "dialog.add": "Tilføj adresse",
   "dialog.refresh": "Opdater",
+  "dialog.diagnostics": "Diagnosticering",
   "dialog.remove": "Fjern",
   "dialog.replies": "Anvend også på svar og videresendelser",
   "dialog.save": "Gem",
@@ -23,5 +24,7 @@
   "add.invalid": "Angiv en gyldig mailadresse.",
   "add.duplicate": "Adressen findes allerede på listen.",
   "error.title": "Standardafsender",
-  "error.settings": "Dine indstillinger kunne ikke gemmes. Du finder flere oplysninger i logfilen."
+  "error.settings": "Dine indstillinger kunne ikke gemmes. Du finder flere oplysninger i logfilen.",
+  "diagnostics.saved": "Diagnoserapporten blev gemt her:\n{0}",
+  "diagnostics.failed": "Diagnoserapporten kunne ikke skrives. Detaljer findes i logfilen."
 }
