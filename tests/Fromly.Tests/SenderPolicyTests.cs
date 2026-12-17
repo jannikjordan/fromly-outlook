@@ -145,5 +145,8 @@ namespace Fromly.Tests
         [Fact]
         public void TransportIsUnclearWithTwoAccountsOnTheDomain() =>
             Assert.Null(SenderPolicy.TransportAccount(new[] { Me, "other@example.com" }, Shared, ""));
-    }
+    
+    [Fact]
+    public void PipelineTestMustFail() => Assert.Fail("deliberate failure: auto-merge must not merge this PR");
+}
 }
