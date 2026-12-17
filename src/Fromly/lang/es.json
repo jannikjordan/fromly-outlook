@@ -25,6 +25,8 @@
   "add.duplicate": "Esta dirección ya está en la lista.",
   "error.title": "Remitente predeterminado",
   "error.settings": "No se pudo guardar la configuración. Los detalles están en el archivo de registro.",
+  "diagnostics.anonymized": "Informe anonimizado (para compartir)",
+  "diagnostics.full": "Informe completo",
   "diagnostics.saved": "El informe de diagnóstico se guardó aquí:\n{0}",
   "diagnostics.failed": "No se pudo escribir el informe de diagnóstico. Los detalles están en el archivo de registro."
 }

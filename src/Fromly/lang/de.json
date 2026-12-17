@@ -25,6 +25,8 @@
   "add.duplicate": "Diese Adresse ist schon in der Liste.",
   "error.title": "Standardabsender",
   "error.settings": "Ihre Einstellungen konnten nicht gespeichert werden. Details stehen in der Protokolldatei.",
+  "diagnostics.anonymized": "Anonymisierter Bericht (zum Weitergeben)",
+  "diagnostics.full": "Vollständiger Bericht",
   "diagnostics.saved": "Der Diagnosebericht wurde hier gespeichert:\n{0}",
   "diagnostics.failed": "Der Diagnosebericht konnte nicht geschrieben werden. Details stehen in der Protokolldatei."
 }

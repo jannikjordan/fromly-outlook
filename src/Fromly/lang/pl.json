@@ -25,6 +25,8 @@
   "add.duplicate": "Ten adres jest już na liście.",
   "error.title": "Domyślny nadawca",
   "error.settings": "Nie można zapisać ustawień. Szczegóły są w pliku dziennika.",
+  "diagnostics.anonymized": "Raport zanonimizowany (do udostępnienia)",
+  "diagnostics.full": "Pełny raport",
   "diagnostics.saved": "Raport diagnostyczny zapisano tutaj:\n{0}",
   "diagnostics.failed": "Nie udało się zapisać raportu diagnostycznego. Szczegóły znajdują się w pliku dziennika."
 }

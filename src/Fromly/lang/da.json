@@ -25,6 +25,8 @@
   "add.duplicate": "Adressen findes allerede på listen.",
   "error.title": "Standardafsender",
   "error.settings": "Dine indstillinger kunne ikke gemmes. Du finder flere oplysninger i logfilen.",
+  "diagnostics.anonymized": "Anonymiseret rapport (til deling)",
+  "diagnostics.full": "Fuld rapport",
   "diagnostics.saved": "Diagnoserapporten blev gemt her:\n{0}",
   "diagnostics.failed": "Diagnoserapporten kunne ikke skrives. Detaljer findes i logfilen."
 }

@@ -25,6 +25,8 @@
   "add.duplicate": "Este endereço já está na lista.",
   "error.title": "Remetente padrão",
   "error.settings": "Não foi possível salvar as configurações. Os detalhes estão no arquivo de log.",
+  "diagnostics.anonymized": "Relatório anonimizado (para partilhar)",
+  "diagnostics.full": "Relatório completo",
   "diagnostics.saved": "O relatório de diagnóstico foi guardado aqui:\n{0}",
   "diagnostics.failed": "Não foi possível escrever o relatório de diagnóstico. Os detalhes estão no ficheiro de registo."
 }
