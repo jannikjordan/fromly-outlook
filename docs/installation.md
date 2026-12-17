@@ -82,7 +82,7 @@ An Outlook started with "Run as administrator" does not see add-ins registered f
 - Replies and forwards are skipped unless "Also apply to replies and forwards" is ticked.
 - A mail that already has a sender other than your default account is left alone.
 - Selecting a shared mailbox only preselects it. Sending still needs the Send As or Send on Behalf permission.
-- The log has one line per new mail with the decision and the rule behind it, for example `NewInspector: Skip (reply or forward, option off)`. When the sender was set, two more lines show the sender fields right after setting them and when the window first activates.
+- The log has one line per new mail with the decision and the rule behind it, for example `NewInspector: Skip (reply or forward, option off)`. When the sender was set, two more lines show the sender fields right after setting them and after the From field was redrawn.
 
 ### Shared mailboxes are missing, or Outlook shows an error about a data file
 

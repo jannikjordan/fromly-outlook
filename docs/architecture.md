@@ -52,7 +52,7 @@ flowchart TD
     J --> E
 ```
 
-`ComposeWatcher` subscribes to `Inspectors.NewInspector` and to `InlineResponse` on every explorer (the main windows, including ones opened later). Outlook shows the From field only for a sender that is set before the window is drawn. Setting it later does not refresh the field. So the sender is applied inside `NewInspector`, which fires before the window shows. This was tested on Microsoft 365 Apps 16.0.20625. If the item cannot be read yet, the watcher hooks the inspector's `Activate` event once and tries again there.
+`ComposeWatcher` subscribes to `Inspectors.NewInspector` and to `InlineResponse` on every explorer (the main windows, including ones opened later). The sender is applied inside `NewInspector`, which fires before the window shows. Only the first compose window after Outlook starts shows that value in the From field. Later windows keep showing the account, although `SentOnBehalfOfName` and `SendUsingAccount` hold the new values. Changing `SentOnBehalfOfName` after the window is drawn does not refresh the field either, but assigning `SendUsingAccount`, even to the account it already has, does. So after applying a sender the watcher hooks the inspector's `Activate` event once and assigns the item's account again (`OutlookProfile.RedrawFrom`). This was tested on Microsoft 365 Apps 16.0.20625 with three new mails in a row. If the item cannot be read in `NewInspector`, the watcher applies the sender on the first `Activate` instead.
 
 Inline replies have no inspector. `InlineResponse` fires with the new item, and the watcher treats it as a reply or forward.
 
@@ -105,7 +105,7 @@ The Diagnostics button in the dialog runs `DiagnosticsReport`. It writes a text 
 
 Every value is read on its own, and an error is written in its place, with the HRESULT for COM errors. Each line is appended to the file at once, so if a call shows an Outlook dialog or hangs, the file ends at that call. The parsers (`MailboxHints`: hex decoding, string runs in entry IDs, autodiscover XML) are pure and unit tested.
 
-`ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again on the inspector's first `Activate`, to show whether Outlook kept the values.
+`ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again after the redraw on the inspector's first `Activate`, to show whether Outlook kept the values.
 
 ## Settings
 

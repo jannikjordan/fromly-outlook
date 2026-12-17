@@ -136,10 +136,15 @@ namespace Fromly.Outlook
             }
             _profile.Apply(mail, decision, settings.DefaultSender);
             Log.Info($"{source}: after apply, {OutlookProfile.SenderFields(mail)}");
+            // Only the first compose window after Outlook starts shows a sender set in
+            // NewInspector; later windows keep showing the account until From is redrawn.
             if (inspector != null)
             {
-                new ActivateOnce(this, inspector, "Activate check", () =>
-                    Log.Info($"{source}: on first Activate, {OutlookProfile.SenderFields(mail)}"));
+                new ActivateOnce(this, inspector, "Activate redraw", () =>
+                {
+                    OutlookProfile.RedrawFrom(mail);
+                    Log.Info($"{source}: From redrawn on first Activate, {OutlookProfile.SenderFields(mail)}");
+                });
             }
         }
 
