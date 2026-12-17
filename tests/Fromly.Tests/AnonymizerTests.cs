@@ -52,7 +52,7 @@ namespace Fromly.Tests
             Assert.Equal("name1", mask.Name("Sales Team"));
             Assert.Equal("name2", mask.Name("Jane Doe"));
             Assert.Equal("name1", mask.Name("sales team"));
-            Assert.Equal("/o=Org/cn=name1 and name2", mask.Text("/o=Org/cn=Sales Team and Jane Doe"));
+            Assert.Equal("/o=org1/cn=name1 and name2", mask.Text("/o=Org/cn=Sales Team and Jane Doe"));
         }
 
         [Fact]
