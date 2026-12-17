@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Fromly.Core
 {
@@ -78,6 +80,29 @@ namespace Fromly.Core
             return SenderDecision.UseOnBehalf;
         }
 
+        /// <summary>
+        /// The Exchange account to send a shared mailbox's mail through, or null when that is not
+        /// clear. With one Exchange account it is that one. With several, it is the only one on the
+        /// mailbox's domain, else the item's current account if it is one of them: guessing could
+        /// send through another organization.
+        /// </summary>
+        internal static string TransportAccount(IReadOnlyList<string> exchangeAccounts, string sender, string currentAccount)
+        {
+            if (exchangeAccounts.Count == 1)
+            {
+                return exchangeAccounts[0];
+            }
+            var domain = Address.Domain(sender);
+            var sameDomain = exchangeAccounts
+                .Where(a => domain.Length > 0 && string.Equals(Address.Domain(a), domain, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (sameDomain.Count == 1)
+            {
+                return sameDomain[0];
+            }
+            return exchangeAccounts.FirstOrDefault(a => Address.Same(a, currentAccount));
+        }
+
         private static SenderDecision Skip(string why, out string reason)
         {
             reason = why;
@@ -87,6 +112,16 @@ namespace Fromly.Core
 
     internal static class Address
     {
+        /// <summary>Longest address the settings accept (RFC 3696 erratum: 254, rounded up).</summary>
+        internal const int MaxLength = 320;
+
+        /// <summary>The part after the @, or "" when there is none.</summary>
+        internal static string Domain(string value)
+        {
+            var at = (value ?? "").LastIndexOf('@');
+            return at < 0 ? "" : value.Substring(at + 1).Trim();
+        }
+
         internal static bool Same(string a, string b) =>
             !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) &&
             string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -99,6 +134,10 @@ namespace Fromly.Core
                 return false;
             }
             var v = value.Trim();
+            if (v.Length > MaxLength)
+            {
+                return false;
+            }
             var at = v.IndexOf('@');
             return at > 0 && at == v.LastIndexOf('@') && at < v.Length - 1 &&
                    v.IndexOf('.', at) > at + 1 && !v.EndsWith(".", StringComparison.Ordinal) &&

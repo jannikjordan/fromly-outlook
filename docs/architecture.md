@@ -79,7 +79,7 @@ COM objects that have event handlers are kept in fields. A garbage-collected wra
 ## Sender types
 
 - `UseAccount`: the sender is an account in the profile (`Session.Accounts`). `MailItem.SendUsingAccount` is set to it.
-- `UseOnBehalf`: the sender is not an account. This covers shared mailboxes and manually added addresses. The add-in sets `SentOnBehalfOfName` to the address. It also sets `SendUsingAccount` to the profile's first Exchange account, unless that account is already set. Whether recipients see "on behalf of" or only the shared mailbox depends on the permission (Send As or Send on Behalf) that Exchange grants.
+- `UseOnBehalf`: the sender is not an account. This covers shared mailboxes and manually added addresses. The add-in sets `SentOnBehalfOfName` to the address. It also sets `SendUsingAccount` to the Exchange account the mail goes through (`SenderPolicy.TransportAccount`): the only Exchange account, else the only one on the mailbox's domain, else the item's current account if it is one of them. If none of these fits, for example with several organizations in one profile, the add-in sets nothing and logs "not applied", because a guess could send through another organization. A profile without Exchange keeps the item's account. Whether recipients see "on behalf of" or only the shared mailbox depends on the permission (Send As or Send on Behalf) that Exchange grants.
 
 ## Finding shared mailboxes
 
@@ -125,9 +125,9 @@ English is the reference pack. A key that is missing in the chosen pack falls ba
 
 ## Installer and registration
 
-All registry work lives in `scripts/Install.ps1`. The Inno Setup installer (`scripts/installer/Fromly.iss`) does not duplicate it. It copies `Fromly.dll` and `Install.ps1` to `%LOCALAPPDATA%\Programs\Fromly` (per-user setup, `PrivilegesRequired=lowest`) and runs `Install.ps1 register` after the files are in place. Uninstall runs `Install.ps1 unregister`. The wizard refuses to continue while `OUTLOOK.EXE` is running. `AppId` must never change, because upgrades and the uninstall entry depend on it.
+All registry work lives in `scripts/Install.ps1`. The Inno Setup installer (`scripts/installer/Fromly.iss`) does not duplicate it. It copies `Fromly.dll` and `Install.ps1` to `%LOCALAPPDATA%\Programs\Fromly` (per-user setup, `PrivilegesRequired=lowest`) and runs `Install.ps1 register` after the files are in place. Uninstall runs `Install.ps1 unregister`; a `[Registry]` section with `uninsdeletekey` removes the same keys again in case that step fails. An interactive uninstall then asks whether to delete `%APPDATA%\Fromly` and `%LOCALAPPDATA%\Fromly` (settings, log, reports); a silent one keeps them. The wizard refuses to continue while `OUTLOOK.EXE` is running. `AppId` must never change, because upgrades and the uninstall entry depend on it.
 
-For admins, `Install.ps1 install` copies the DLL itself and then registers it. `--machine` writes only the COM class keys, under HKLM instead of HKCU (see CI). The Outlook add-in key is per user and never touched by `--machine`. `--dry-run` prints the steps.
+For admins, `Install.ps1 install` copies the DLL itself and then registers it. `--machine` writes only the COM class keys, under HKLM instead of HKCU (see CI). It refuses to run unless `CI=true`, because a machine-wide class must not point at a DLL in a folder one user can change. The Outlook add-in key is per user and never touched by `--machine`. `--dry-run` prints the steps.
 
 ## CI
 

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
+using System.IO;
 
 namespace Fromly.Core
 {
@@ -27,7 +29,7 @@ namespace Fromly.Core
     /// </summary>
     internal static class MailboxHints
     {
-        private static readonly Regex AddressPattern = new Regex(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.CultureInvariant);
+        private static readonly Regex AddressPattern = new Regex(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.CultureInvariant, Anonymizer.MatchTimeout);
 
         /// <summary>Bytes of a hex string such as Store.StoreID; null when it is not hex.</summary>
         internal static byte[] FromHex(string hex)
@@ -80,8 +82,21 @@ namespace Fromly.Core
             {
                 return new List<AlternateMailbox>();
             }
+            // Autodiscover answers can come from a spoofed server: no DTDs, no external
+            // resolution, bounded size.
+            var options = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 4 * 1024 * 1024,
+            };
+            XDocument document;
+            using (var reader = XmlReader.Create(new StringReader(autodiscoverXml), options))
+            {
+                document = XDocument.Load(reader);
+            }
             // The namespace differs between response schemas, so match by local name.
-            return XDocument.Parse(autodiscoverXml)
+            return document
                 .Descendants()
                 .Where(e => e.Name.LocalName == "AlternateMailbox")
                 .Select(e => new AlternateMailbox

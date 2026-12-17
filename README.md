@@ -73,7 +73,7 @@ To send as a shared mailbox you need the Send As or Send on Behalf permission on
 
 ## Uninstall
 
-Open Windows Settings, go to Apps, select "Fromly for Outlook" and click Uninstall. Close Outlook first. Your settings in `%APPDATA%\Fromly` stay on disk; delete that folder if you want them gone.
+Open Windows Settings, go to Apps, select "Fromly for Outlook" and click Uninstall. Close Outlook first. The uninstaller asks whether to delete your settings, log and diagnostics reports too (`%APPDATA%\Fromly` and `%LOCALAPPDATA%\Fromly`); a silent uninstall keeps them.
 
 ## Documentation
 

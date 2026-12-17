@@ -103,5 +103,10 @@ namespace Fromly.Tests
         [InlineData("<Autodiscover />")]
         public void AlternateMailboxesIsEmptyWithoutEntries(string xml) =>
             Assert.Empty(MailboxHints.AlternateMailboxes(xml));
+
+        [Fact]
+        public void AlternateMailboxesRejectsDtd() =>
+            Assert.ThrowsAny<System.Xml.XmlException>(() => MailboxHints.AlternateMailboxes(
+                "<!DOCTYPE a [<!ENTITY x \"y\">]><a>&x;</a>"));
     }
 }

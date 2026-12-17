@@ -41,7 +41,7 @@ namespace Fromly.Tests
             var mask = new Anonymizer(true);
 
             Assert.Equal("user1@domain1.example", mask.Name("jane@contoso.com"));
-            Assert.Equal("Online Archive - user1@domain1.example", mask.Name("Online Archive - jane@contoso.com"));
+            Assert.Equal("name1 - user1@domain1.example", mask.Name("Online Archive - jane@contoso.com"));
         }
 
         [Fact]
@@ -128,6 +128,41 @@ namespace Fromly.Tests
 
             Assert.Equal(@"Die Datei ""C:\...\file1.pst"" ist keine Outlook-Datendatei (.pst).", once);
             Assert.Equal(once, mask.Text(once));
+        }
+
+        [Fact]
+        public void NameAroundAnAddressIsReplacedToo()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("name1 (user1@domain1.example)", mask.Name("Sales Team (sales@contoso.com)"));
+            Assert.Equal("Owner: name1", mask.Text("Owner: Sales Team"));
+        }
+
+        [Fact]
+        public void UppercaseAndLongHostsAreReplaced()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("domain1.example | domain2.example", mask.Text("EXCH01.CORP.CONTOSO.COM | mail.contoso.internal"));
+        }
+
+        [Fact]
+        public void TypeNamesAndPublicHostsInCapitalsStay()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("System.Runtime.InteropServices.COMException at OUTLOOK.OFFICE365.COM",
+                mask.Text("System.Runtime.InteropServices.COMException at OUTLOOK.OFFICE365.COM"));
+        }
+
+        [Fact]
+        public void LegacyDnRecipientAndServerAreReplaced()
+        {
+            var mask = new Anonymizer(true);
+
+            Assert.Equal("/o=org1/ou=First/cn=Recipients/cn=alias1 | /cn=Configuration/cn=Servers/cn=server1/cn=Microsoft Private MDB",
+                mask.Text("/o=Contoso/ou=First/cn=Recipients/cn=jsmith | /cn=Configuration/cn=Servers/cn=EXCH01/cn=Microsoft Private MDB"));
         }
     }
 }
