@@ -91,6 +91,10 @@ dotnet test
 
 The add-in targets .NET Framework 4.8. The installer needs Inno Setup 6 and is built with `scripts/installer/Build-Installer.ps1`.
 
+## Contributing
+
+Open pull requests against `dev`, not `main`. CI builds and tests every pull request and links a test installer in it.
+
 ## Releases
 
 Work lands on `dev` first; `main` only changes through a release PR the maintainer approves:
