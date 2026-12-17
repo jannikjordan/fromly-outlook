@@ -1,0 +1,79 @@
+# main is the default branch, so Dependabot reads this file from main.
+#
+# Two entries per ecosystem:
+# - default branch (main): security updates only, grouped into one PR as soon as an advisory
+#   appears. open-pull-requests-limit 0 turns off version updates there. The owner approves
+#   them like a release PR; merge-main.yml merges and syncs main back into dev.
+# - target dev: all version updates (major, minor, patch) in one weekly PR, which merges itself
+#   once ci-ok is green (build.yml, auto-merge) and reaches main with the next release PR.
+# The .NET SDK has no security updates in Dependabot, so it only has the dev entry.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    assignees: [jannikjordan]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      all-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major, minor, patch]
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    assignees: [jannikjordan]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      all-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major, minor, patch]
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)

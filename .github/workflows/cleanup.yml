@@ -1,0 +1,52 @@
+name: cleanup
+
+# Safety net for the artifact quota (500 MB on GitHub Free): deletes test installers that no
+# open PR needs any more, e.g. when a cleanup in build.yml or merge-main.yml did not run.
+# Only this repository's build.yml installers are touched; artifacts of runs still in progress
+# and of open PR branches stay.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List what would be deleted, delete nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Delete orphaned test installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run || false }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $env:GITHUB_REPOSITORY
+          $open = @(gh pr list --repo $repo --state open --limit 1000 --json headRefName --jq '.[].headRefName')
+          $artifacts = gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not)' | ConvertFrom-Json
+          $bytes = 0
+          foreach ($a in $artifacts) {
+            if ($a.name -notlike 'Fromly-Setup-*.exe') { continue }
+            $run = gh api "repos/$repo/actions/runs/$($a.workflow_run.id)" | ConvertFrom-Json
+            if ($run.path -ne '.github/workflows/build.yml' -or $run.status -ne 'completed') { continue }
+            if ($run.head_branch -in $open) { continue }
+            $bytes += $a.size_in_bytes
+            if ($env:DRY_RUN -eq 'true') { Write-Output "would delete $($a.name) of run $($run.id) ($($run.head_branch))"; continue }
+            Write-Output "delete $($a.name) of run $($run.id) ($($run.head_branch))"
+            gh api -X DELETE "repos/$repo/actions/artifacts/$($a.id)" | Out-Null
+          }
+          $total = ($artifacts | Measure-Object size_in_bytes -Sum).Sum
+          Write-Output ('Artifacts before: {0:N1} MB, removed: {1:N1} MB' -f ($total / 1MB), ($bytes / 1MB))

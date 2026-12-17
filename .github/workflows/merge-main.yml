@@ -1,0 +1,146 @@
+name: merge-main
+
+# The owner approves the dev -> main PR (or a Dependabot security PR, which always targets main).
+# This workflow then waits for ci-ok on exactly the approved commit and merges. A merge made with
+# GITHUB_TOKEN starts no push run, so it starts the main build (draft release) itself and merges
+# main back into dev, so staging never falls behind a security fix.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  merge:
+    # Anyone can review a public PR: only the owner's approval of the current head counts.
+    if: >-
+      ${{ github.event.review.state == 'approved'
+          && github.event.review.user.login == github.repository_owner
+          && github.event.review.commit_id == github.event.pull_request.head.sha
+          && github.event.pull_request.base.ref == 'main'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && (github.event.pull_request.head.ref == 'dev' || github.event.pull_request.user.login == 'dependabot[bot]') }}
+    runs-on: ubuntu-latest
+    # On the job, not the workflow: anyone's review starts this workflow, and a pending run in a
+    # shared group would be replaced by the next one, dropping the owner's approval.
+    concurrency:
+      group: merge-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: write
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      # dev -> main keeps a merge commit so both branches share history; Dependabot PRs squash.
+      METHOD: ${{ github.event.pull_request.head.ref == 'dev' && '--merge' || '--squash' }}
+    steps:
+      - name: Wait for ci-ok on the approved commit
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          for ($i = 1; $i -le 60; $i++) {
+            # A build still running on this commit will post a new ci-ok; the ruleset refuses
+            # a merge before it finishes.
+            $active = gh api "repos/$repo/actions/runs?head_sha=$env:SHA&per_page=100" --jq '[.workflow_runs[] | select(.name == "build" and .status != "completed")] | length'
+            if ($active -ne '0') { Write-Output "build still running on $env:SHA ($i/60)"; Start-Sleep 30; continue }
+            $runs = gh api "repos/$repo/commits/$env:SHA/check-runs?check_name=ci-ok&per_page=100" --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at)' | ConvertFrom-Json
+            $last = @($runs) | Select-Object -Last 1
+            if ($last -and $last.status -eq 'completed') {
+              if ($last.conclusion -eq 'success') { Write-Output 'ci-ok is green.'; exit 0 }
+              throw "ci-ok concluded $($last.conclusion). Fix it on dev, then approve again."
+            }
+            Write-Output "Waiting for ci-ok ($i/60)"; Start-Sleep 30
+          }
+          throw 'ci-ok did not finish in 30 minutes.'
+      - name: Merge into main
+        id: merge
+        run: |
+          # A second approval of an already merged PR must not start another release.
+          if ((gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq .merged) -eq 'true') {
+            Write-Output 'Already merged, nothing to do.'; 'merged=false' >> $env:GITHUB_OUTPUT; exit 0
+          }
+          # Branch rules can lag a few seconds behind a fresh check; retry before giving up.
+          for ($i = 1; $i -le 5; $i++) {
+            gh pr merge $env:PR --repo $env:GITHUB_REPOSITORY $env:METHOD --match-head-commit $env:SHA
+            if ($LASTEXITCODE -eq 0 -or (gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq .merged) -eq 'true') {
+              'merged=true' >> $env:GITHUB_OUTPUT; exit 0
+            }
+            Write-Output "Merge refused, retry $i/5 in 20 s"; Start-Sleep 20
+          }
+          throw 'Merge failed.'
+      # First the release, so a failing cleanup can never block it.
+      - name: Start the main build (draft release)
+        if: ${{ steps.merge.outputs.merged == 'true' }}
+        run: gh workflow run build.yml --repo $env:GITHUB_REPOSITORY --ref main
+      # main's copy of the scripts.
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - name: Delete the merged Dependabot branch
+        if: ${{ steps.merge.outputs.merged == 'true' && github.event.pull_request.head.ref != 'dev' }}
+        run: ./scripts/ci/Remove-MergedBranch.ps1 -Repo $env:GITHUB_REPOSITORY -Branch $env:BRANCH -Sha $env:SHA
+      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up the PR's installers here.
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        continue-on-error: true
+        run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -Closed
+
+  # Keep dev up to date with main (a Dependabot security fix lands on main first).
+  sync-dev:
+    needs: merge
+    if: ${{ needs.merge.outputs.merged == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Merge main into dev
+        id: sync
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898233+github-actions[bot]@users.noreply.github.com'
+          git fetch origin main
+          git merge-base --is-ancestor origin/main HEAD
+          if ($LASTEXITCODE -eq 0) { Write-Output 'dev already contains main.'; 'pushed=false' >> $env:GITHUB_OUTPUT; exit 0 }
+          git merge --no-edit origin/main -m 'chore: sync main into dev'
+          if ($LASTEXITCODE -ne 0) { throw 'main does not merge cleanly into dev, merge it by hand.' }
+          git push origin HEAD:dev
+          if ($LASTEXITCODE -ne 0) { throw 'push to dev failed' }
+          'pushed=true' >> $env:GITHUB_OUTPUT
+      # A push made with GITHUB_TOKEN starts no workflows: run promote (which starts the build).
+      - name: Promote dev again
+        if: ${{ steps.sync.outputs.pushed == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run promote.yml --repo $env:GITHUB_REPOSITORY --ref dev
+
+  report-failure:
+    needs: [merge, sync-dev]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Tell the owner on the PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh pr comment $env:PR --repo $env:GITHUB_REPOSITORY --body "Merge or sync stopped, see $env:RUN_URL. If ci-ok failed, fix it on dev; the new commit dismisses the approval, approve again to retry."
