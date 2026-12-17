@@ -93,6 +93,19 @@ A shared store has no SMTP address of its own. The code reads `PR_MAILBOX_OWNER_
 
 If the saved sender is no longer in the list, the dialog shows it disabled with the tag "Not found in profile". The setting itself stays, and the policy still applies it.
 
+## Diagnostics
+
+The Diagnostics button in the dialog runs `DiagnosticsReport`. It writes a text file next to the log with:
+
+1. Outlook version, profile, connection mode, default store and current user.
+2. Every account: type and, for Exchange accounts only, connection mode, delivery store and the `AlternateMailboxes` list from `Account.AutoDiscoverXml` (the mailboxes Exchange automaps for the user). `DeliveryStore` is not read for other account types, because it opens their data file.
+3. Every store, read by index: `DisplayName`, `FilePath`, `IsDataFileStore`, the readable strings inside `StoreID`, then `ExchangeStoreType`. Only stores of a mailbox type (`olPrimaryExchangeMailbox`, `olExchangeMailbox`, `olAdditionalExchangeMailbox`) get `IsCachedExchange` and the `PropertyAccessor` reads: `PR_MAILBOX_OWNER_NAME`, `PR_MAILBOX_OWNER_ENTRYID` and the resolved owner.
+4. The result of `Discover`, run last because it reads `DeliveryStore` of every account.
+
+Every value is read on its own, and an error is written in its place, with the HRESULT for COM errors. Each line is appended to the file at once, so if a call shows an Outlook dialog or hangs, the file ends at that call. The parsers (`MailboxHints`: hex decoding, string runs in entry IDs, autodiscover XML) are pure and unit tested.
+
+`ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again on the inspector's first `Activate`, to show whether Outlook kept the values.
+
 ## Settings
 
 `SettingsStore` reads and writes `%APPDATA%\Fromly\settings.json`. The file holds a `profiles` object keyed by Outlook profile name (case-insensitive), so two profiles keep separate choices. Each profile has `defaultSender`, `applyToRepliesAndForwards` and `manualAddresses`.

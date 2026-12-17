@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Adresse nicht gefunden",
   "dialog.add": "Adresse hinzufügen",
   "dialog.refresh": "Aktualisieren",
+  "dialog.diagnostics": "Diagnose",
   "dialog.remove": "Entfernen",
   "dialog.replies": "Auch für Antworten und Weiterleitungen",
   "dialog.save": "Speichern",
@@ -23,5 +24,7 @@
   "add.invalid": "Geben Sie eine gültige E-Mail-Adresse ein.",
   "add.duplicate": "Diese Adresse ist schon in der Liste.",
   "error.title": "Standardabsender",
-  "error.settings": "Ihre Einstellungen konnten nicht gespeichert werden. Details stehen in der Protokolldatei."
+  "error.settings": "Ihre Einstellungen konnten nicht gespeichert werden. Details stehen in der Protokolldatei.",
+  "diagnostics.saved": "Der Diagnosebericht wurde hier gespeichert:\n{0}",
+  "diagnostics.failed": "Der Diagnosebericht konnte nicht geschrieben werden. Details stehen in der Protokolldatei."
 }

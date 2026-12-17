@@ -109,6 +109,19 @@ namespace Fromly.Outlook
             }
         }
 
+        /// <summary>The item's sender fields as text, for the log.</summary>
+        internal static string SenderFields(Ol.MailItem mail)
+        {
+            try
+            {
+                return $"SendUsingAccount '{SafeSmtp(mail.SendUsingAccount)}', SentOnBehalfOfName '{mail.SentOnBehalfOfName}'";
+            }
+            catch (Exception ex)
+            {
+                return "sender fields unreadable: " + ex.Message;
+            }
+        }
+
         // A reply or forward carries the conversation index of its parent plus at least one
         // 5-byte child block, so it is longer than the 22-byte header of a new conversation.
         private static bool IsReplyOrForward(Ol.MailItem mail)

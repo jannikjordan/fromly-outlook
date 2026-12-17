@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -12,6 +13,7 @@ namespace Fromly.UI
     {
         private readonly Localizer _text;
         private readonly Func<List<SenderCandidate>> _discover;
+        private readonly Func<string> _diagnose;
         private readonly ProfileSettings _settings;
         private readonly FlowLayoutPanel _list;
         private readonly CheckBox _replies;
@@ -21,10 +23,11 @@ namespace Fromly.UI
         /// <summary>The edited settings after the user pressed Save.</summary>
         internal ProfileSettings Result { get; private set; }
 
-        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover)
+        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover, Func<string> diagnose)
         {
             _text = text;
             _discover = discover;
+            _diagnose = diagnose;
             _settings = new ProfileSettings
             {
                 DefaultSender = settings.DefaultSender,
@@ -62,8 +65,10 @@ namespace Fromly.UI
             add.Click += (s, e) => AddAddress();
             var refresh = new Button { Text = text["dialog.refresh"], AutoSize = true };
             refresh.Click += (s, e) => Reload();
+            var diagnostics = new Button { Text = text["dialog.diagnostics"], AutoSize = true };
+            diagnostics.Click += (s, e) => RunDiagnostics();
             var tools = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 38, Padding = new Padding(0, 6, 0, 0) };
-            tools.Controls.AddRange(new Control[] { add, refresh });
+            tools.Controls.AddRange(new Control[] { add, refresh, diagnostics });
 
             _replies = new CheckBox
             {
@@ -119,6 +124,28 @@ namespace Fromly.UI
                 UseWaitCursor = false;
             }
             Render();
+        }
+
+        // Writes the report and opens it; if no app opens .txt files, shows where it is.
+        private void RunDiagnostics()
+        {
+            string path = null;
+            UseWaitCursor = true;
+            try
+            {
+                path = _diagnose();
+                Process.Start(path);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Diagnostics failed", ex);
+                MessageBox.Show(this, path == null ? _text["diagnostics.failed"] : _text.Format("diagnostics.saved", path),
+                    _text["error.title"], MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            finally
+            {
+                UseWaitCursor = false;
+            }
         }
 
         private void Render()

@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Indirizzo non trovato",
   "dialog.add": "Aggiungi indirizzo",
   "dialog.refresh": "Aggiorna",
+  "dialog.diagnostics": "Diagnostica",
   "dialog.remove": "Rimuovi",
   "dialog.replies": "Applica anche a risposte e inoltri",
   "dialog.save": "Salva",
@@ -23,5 +24,7 @@
   "add.invalid": "Immetti un indirizzo e-mail valido.",
   "add.duplicate": "Questo indirizzo è già presente nell'elenco.",
   "error.title": "Mittente predefinito",
-  "error.settings": "Impossibile salvare le impostazioni. I dettagli sono nel file di log."
+  "error.settings": "Impossibile salvare le impostazioni. I dettagli sono nel file di log.",
+  "diagnostics.saved": "Il rapporto di diagnostica è stato salvato qui:\n{0}",
+  "diagnostics.failed": "Impossibile scrivere il rapporto di diagnostica. I dettagli sono nel file di log."
 }

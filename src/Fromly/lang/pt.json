@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Endereço não encontrado",
   "dialog.add": "Adicionar endereço",
   "dialog.refresh": "Atualizar",
+  "dialog.diagnostics": "Diagnóstico",
   "dialog.remove": "Remover",
   "dialog.replies": "Aplicar também a respostas e encaminhamentos",
   "dialog.save": "Salvar",
@@ -23,5 +24,7 @@
   "add.invalid": "Insira um endereço de e-mail válido.",
   "add.duplicate": "Este endereço já está na lista.",
   "error.title": "Remetente padrão",
-  "error.settings": "Não foi possível salvar as configurações. Os detalhes estão no arquivo de log."
+  "error.settings": "Não foi possível salvar as configurações. Os detalhes estão no arquivo de log.",
+  "diagnostics.saved": "O relatório de diagnóstico foi guardado aqui:\n{0}",
+  "diagnostics.failed": "Não foi possível escrever o relatório de diagnóstico. Os detalhes estão no ficheiro de registo."
 }

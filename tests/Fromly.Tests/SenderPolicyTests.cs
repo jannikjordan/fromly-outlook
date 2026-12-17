@@ -106,5 +106,22 @@ namespace Fromly.Tests
             item.CurrentAccount = "";
             Assert.Equal(SenderDecision.Skip, Decide(item, Settings(Me), Me));
         }
+
+        [Fact]
+        public void EveryDecisionNamesItsRule()
+        {
+            var draft = NewMail();
+            draft.IsNew = false;
+            var reply = NewMail();
+            reply.IsReplyOrForward = true;
+
+            SenderPolicy.Decide(draft, Settings(), _ => false, out var draftReason);
+            SenderPolicy.Decide(reply, Settings(), _ => false, out var replyReason);
+            SenderPolicy.Decide(NewMail(), Settings(), _ => false, out var applyReason);
+
+            Assert.Equal("not a new item", draftReason);
+            Assert.Equal("reply or forward, option off", replyReason);
+            Assert.Equal("default sender is not an account", applyReason);
+        }
     }
 }

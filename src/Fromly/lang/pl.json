@@ -14,6 +14,7 @@
   "dialog.tag.unresolved": "Nie znaleziono adresu",
   "dialog.add": "Dodaj adres",
   "dialog.refresh": "Odśwież",
+  "dialog.diagnostics": "Diagnostyka",
   "dialog.remove": "Usuń",
   "dialog.replies": "Zastosuj także do odpowiedzi i wiadomości przesyłanych dalej",
   "dialog.save": "Zapisz",
@@ -23,5 +24,7 @@
   "add.invalid": "Wprowadź prawidłowy adres e-mail.",
   "add.duplicate": "Ten adres jest już na liście.",
   "error.title": "Domyślny nadawca",
-  "error.settings": "Nie można zapisać ustawień. Szczegóły są w pliku dziennika."
+  "error.settings": "Nie można zapisać ustawień. Szczegóły są w pliku dziennika.",
+  "diagnostics.saved": "Raport diagnostyczny zapisano tutaj:\n{0}",
+  "diagnostics.failed": "Nie udało się zapisać raportu diagnostycznego. Szczegóły znajdują się w pliku dziennika."
 }
