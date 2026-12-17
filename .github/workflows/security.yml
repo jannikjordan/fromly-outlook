@@ -65,13 +65,5 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore Fromly.sln
       - name: Check packages for known vulnerabilities
-        run: |
-          # A failed audit feed must fail the job, not pass as "no findings".
-          $PSNativeCommandUseErrorActionPreference = $true
-          $report = dotnet list Fromly.sln package --vulnerable --include-transitive --format json | ConvertFrom-Json
-          $found = @($report.projects.frameworks.topLevelPackages + $report.projects.frameworks.transitivePackages | Where-Object { $_ })
-          if ($found.Count -gt 0) {
-            $found | ForEach-Object { Write-Output "::error::$($_.id) $($_.resolvedVersion) has known vulnerabilities" }
-            throw "$($found.Count) vulnerable package(s) on main"
-          }
-          Write-Output 'No vulnerable packages on main.'
+        shell: pwsh
+        run: ./scripts/ci/Test-VulnerablePackages.ps1

@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: merge-main
-  cancel-in-progress: false
-
 defaults:
   run:
     shell: pwsh
@@ -30,11 +26,18 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
           && (github.event.pull_request.head.ref == 'dev' || github.event.pull_request.user.login == 'dependabot[bot]') }}
     runs-on: ubuntu-latest
+    # On the job, not the workflow: anyone's review starts this workflow, and a pending run in a
+    # shared group would be replaced by the next one, dropping the owner's approval.
+    concurrency:
+      group: merge-main
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
       checks: read
       actions: write
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
@@ -63,35 +66,42 @@ jobs:
       - name: Merge into main
         id: merge
         run: |
+          # A second approval of an already merged PR must not start another release.
+          if ((gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq .merged) -eq 'true') {
+            Write-Output 'Already merged, nothing to do.'; 'merged=false' >> $env:GITHUB_OUTPUT; exit 0
+          }
           # Branch rules can lag a few seconds behind a fresh check; retry before giving up.
           for ($i = 1; $i -le 5; $i++) {
             gh pr merge $env:PR --repo $env:GITHUB_REPOSITORY $env:METHOD --match-head-commit $env:SHA
-            if ($LASTEXITCODE -eq 0) { exit 0 }
-            if ((gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq .merged) -eq 'true') { exit 0 }
+            if ($LASTEXITCODE -eq 0 -or (gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq .merged) -eq 'true') {
+              'merged=true' >> $env:GITHUB_OUTPUT; exit 0
+            }
             Write-Output "Merge refused, retry $i/5 in 20 s"; Start-Sleep 20
           }
           throw 'Merge failed.'
       # First the release, so a failing cleanup can never block it.
       - name: Start the main build (draft release)
+        if: ${{ steps.merge.outputs.merged == 'true' }}
         run: gh workflow run build.yml --repo $env:GITHUB_REPOSITORY --ref main
-      - name: Delete the merged Dependabot branch
-        if: ${{ github.event.pull_request.head.ref != 'dev' }}
-        run: |
-          $current = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/$env:BRANCH" --jq .object.sha 2>$null
-          if ($current -eq $env:SHA) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/heads/$env:BRANCH" | Out-Null }
-          else { Write-Output "Branch moved on or is gone ($current), leaving it." }
-      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up the PR's installers here.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # main's copy of the scripts.
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           sparse-checkout: scripts/ci
           persist-credentials: false
-      - continue-on-error: true
+      - name: Delete the merged Dependabot branch
+        if: ${{ steps.merge.outputs.merged == 'true' && github.event.pull_request.head.ref != 'dev' }}
+        run: ./scripts/ci/Remove-MergedBranch.ps1 -Repo $env:GITHUB_REPOSITORY -Branch $env:BRANCH -Sha $env:SHA
+      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up the PR's installers here.
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        continue-on-error: true
         run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -Closed
 
   # Keep dev up to date with main (a Dependabot security fix lands on main first).
   sync-dev:
     needs: merge
+    if: ${{ needs.merge.outputs.merged == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

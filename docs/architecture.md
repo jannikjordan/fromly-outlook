@@ -153,7 +153,10 @@ Other workflows:
 - `promote.yml` keeps one open PR from `dev` to `main` and starts a build on `dev` when no pull request event will, because a PR or merge made with `GITHUB_TOKEN` starts no workflows.
 - `merge-main.yml` runs when a review is submitted. Only the owner's approval of the PR's current head commit counts. It waits for `ci-ok` on that commit, merges, starts the `main` build, cleans up the PR's installers and merges `main` back into `dev`. On failure it comments on the PR.
 - `security.yml` runs CodeQL (C# and the workflows) on PRs and pushes to `main`, and daily together with a NuGet advisory check of `main`.
+- `pr-closed.yml` deletes a closed PR's test installers. It is separate from `build.yml` so a closed PR never leaves a skipped `ci-ok` behind, which GitHub would count as passed.
 - `cleanup.yml` deletes test installers daily that no open PR needs any more.
+
+The scripts these jobs run live in `scripts/ci` and are always taken from `main`: `Update-PrBuild.ps1` (installer comment and artifact cleanup), `Remove-MergedBranch.ps1` (deletes a merged branch only while it still points at the merged commit), `Find-ReleasePr.ps1` and `Test-VulnerablePackages.ps1` (also fails when the advisory data cannot be read).
 - `.github/dependabot.yml`: weekly version updates into `dev`, grouped per ecosystem (GitHub Actions, NuGet, .NET SDK). Security updates always target `main`.
 
 Branch rules: `main` needs a PR with the code owner's approval and a green `ci-ok`, no force pushes, no deletion. `dev` allows no force pushes or deletion. Third-party actions are pinned to a commit SHA.

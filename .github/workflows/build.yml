@@ -8,8 +8,8 @@ name: build
 # - main (push, or dispatch by merge-main.yml): a draft release with attestations.
 on:
   pull_request:
-    # labeled: "automerge" added after the first run. closed: deletes the PR's test installers.
-    types: [opened, synchronize, reopened, labeled, closed]
+    # labeled: "automerge" added after the first run. Closed PRs: pr-closed.yml.
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -61,7 +61,7 @@ jobs:
   build:
     needs: version
     # version is skipped outside main; a skipped dependency would skip this job too.
-    if: ${{ !cancelled() && needs.version.result != 'failure' && github.event.action != 'closed' }}
+    if: ${{ !cancelled() && needs.version.result != 'failure' }}
     runs-on: windows-latest
     outputs:
       setup-url: ${{ steps.setup.outputs.artifact-url }}
@@ -101,15 +101,7 @@ jobs:
           if (-not $version.StartsWith("$want.")) { throw "Expected .NET SDK $want, got $version" }
       - run: dotnet restore Fromly.sln
       - name: Check packages for known vulnerabilities
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $report = dotnet list Fromly.sln package --vulnerable --include-transitive --format json | ConvertFrom-Json
-          $found = @($report.projects.frameworks.topLevelPackages + $report.projects.frameworks.transitivePackages | Where-Object { $_ })
-          if ($found.Count -gt 0) {
-            $found | ForEach-Object { Write-Output "::error::$($_.id) $($_.resolvedVersion) has known vulnerabilities" }
-            throw "$($found.Count) vulnerable package(s)"
-          }
-          Write-Output 'No vulnerable packages.'
+        run: ./scripts/ci/Test-VulnerablePackages.ps1
       - run: dotnet build Fromly.sln -c Release --no-restore "-p:Version=$env:VERSION"
       - run: dotnet test Fromly.sln -c Release --no-build
 
@@ -184,7 +176,7 @@ jobs:
   ci-ok:
     name: ci-ok
     needs: build
-    if: ${{ always() && github.event.action != 'closed' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
@@ -194,7 +186,7 @@ jobs:
           if ($env:RESULT -ne 'success') { throw "build: $env:RESULT" }
 
   # One comment with the latest installer's link per PR, and only the latest build's artifacts
-  # kept; on close all of them are deleted. For dev builds the comment goes on the open
+  # kept (pr-closed.yml deletes the rest on close). For dev builds the comment goes on the open
   # dev -> main PR. The script always comes from main, so a PR cannot change what runs with
   # these permissions. Fork PRs get a read-only token, so they are skipped.
   pr-build:
@@ -203,7 +195,7 @@ jobs:
       ${{ !cancelled()
           && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
               || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'))
-          && (needs.build.result == 'success' || github.event.action == 'closed') }}
+          && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -215,7 +207,6 @@ jobs:
       BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SETUP_URL: ${{ needs.build.outputs.setup-url }}
-      CLOSED: ${{ github.event.action == 'closed' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,14 +216,10 @@ jobs:
       - run: |
           $pr = $env:PR
           if (-not $pr) {
-            $pr = gh pr list --repo $env:GITHUB_REPOSITORY --head dev --base main --state open --json number --jq '.[0].number'
+            $pr = ./scripts/ci/Find-ReleasePr.ps1 -Repo $env:GITHUB_REPOSITORY
             if (-not $pr) { Write-Output 'No open dev -> main PR to comment on.'; exit 0 }
           }
-          if ($env:CLOSED -eq 'true') {
-            ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $pr -Branch $env:BRANCH -Closed
-          } else {
-            ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $pr -Branch $env:BRANCH -RunId $env:GITHUB_RUN_ID -SetupUrl $env:SETUP_URL -Sha $env:SHA
-          }
+          ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $pr -Branch $env:BRANCH -RunId $env:GITHUB_RUN_ID -SetupUrl $env:SETUP_URL -Sha $env:SHA
 
   # PRs into dev merge themselves once ci-ok is green: Dependabot PRs always, the owner's PRs when
   # they carry the "automerge" label (agents add it). main stays gated by the owner's approval.
@@ -260,33 +247,34 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       # A PR gets several runs (opened, labeled, ...). Only the first green one merges; later
-      # ones must not touch the branch, which may already belong to a new PR.
+      # ones must not touch the branch, which may already belong to a new PR. The policy is
+      # checked again on the live PR: it may have been retargeted or lost its label meanwhile.
       - name: Squash merge into dev
         id: merge
+        env:
+          OWNER: ${{ github.repository_owner }}
         run: |
-          $state = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq '"\(.state) \(.merged) \(.head.sha)"'
-          if ($state -ne "open false $env:SHA") {
-            Write-Output "PR is '$state', not open at $env:SHA: nothing to do."
+          $live = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" | ConvertFrom-Json
+          $allowed = $live.user.login -eq 'dependabot[bot]' -or ($live.user.login -eq $env:OWNER -and $live.labels.name -contains 'automerge')
+          $state = "$($live.state) $($live.merged) $($live.head.sha) $($live.base.ref) $allowed"
+          if ($state -ne "open False $env:SHA dev True") {
+            Write-Output "PR is '$state', not open, eligible and at $env:SHA on dev: nothing to do."
             'merged=false' >> $env:GITHUB_OUTPUT
             exit 0
           }
           gh pr merge $env:PR --repo $env:GITHUB_REPOSITORY --squash --match-head-commit $env:SHA
           if ($LASTEXITCODE -ne 0) { throw 'merge failed' }
           'merged=true' >> $env:GITHUB_OUTPUT
-      - name: Delete the merged branch
-        if: ${{ steps.merge.outputs.merged == 'true' }}
-        run: |
-          # Only delete the ref if it still points at the commit that was merged.
-          $current = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/$env:BRANCH" --jq .object.sha 2>$null
-          if ($current -eq $env:SHA) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/heads/$env:BRANCH" | Out-Null }
-          else { Write-Output "Branch moved on or is gone ($current), leaving it." }
-      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up here.
+      # main's copy of the scripts, as in pr-build.
       - if: ${{ steps.merge.outputs.merged == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           sparse-checkout: scripts/ci
           persist-credentials: false
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        run: ./scripts/ci/Remove-MergedBranch.ps1 -Repo $env:GITHUB_REPOSITORY -Branch $env:BRANCH -Sha $env:SHA
+      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up here.
       - if: ${{ steps.merge.outputs.merged == 'true' }}
         continue-on-error: true
         run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -Closed

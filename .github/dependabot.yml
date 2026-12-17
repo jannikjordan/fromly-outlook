@@ -1,10 +1,27 @@
-# Version updates: weekly into dev, one grouped PR per ecosystem (major, minor and patch). They
-# merge themselves once ci-ok is green (build.yml, auto-merge) and reach main with the next
-# release PR. Security updates: as soon as an advisory appears, always into main (Dependabot
-# ignores target-branch for them); the owner approves them like a release PR.
-# The .NET SDK has no security updates in Dependabot, so it only gets version updates.
+# main is the default branch, so Dependabot reads this file from main.
+#
+# Two entries per ecosystem:
+# - default branch (main): security updates only, grouped into one PR as soon as an advisory
+#   appears. open-pull-requests-limit 0 turns off version updates there. The owner approves
+#   them like a release PR; merge-main.yml merges and syncs main back into dev.
+# - target dev: all version updates (major, minor, patch) in one weekly PR, which merges itself
+#   once ci-ok is green (build.yml, auto-merge) and reaches main with the next release PR.
+# The .NET SDK has no security updates in Dependabot, so it only has the dev entry.
 version: 2
 updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    assignees: [jannikjordan]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
@@ -16,11 +33,21 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
-      actions:
+      all-updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [major, minor, patch]
-      actions-security:
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    assignees: [jannikjordan]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      security:
         applies-to: security-updates
         patterns: ["*"]
 
@@ -35,13 +62,10 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
-      nuget:
+      all-updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [major, minor, patch]
-      nuget-security:
-        applies-to: security-updates
-        patterns: ["*"]
 
   - package-ecosystem: dotnet-sdk
     directory: /
