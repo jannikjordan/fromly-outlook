@@ -131,9 +131,9 @@ For admins, `Install.ps1 install` copies the DLL itself and then registers it. `
 
 ## CI
 
-`.github/workflows/build.yml` runs on pull requests and on pushes to `main`. On a Windows runner it:
+`.github/workflows/build.yml` runs on pull requests, on pushes to `main`, and when another workflow dispatches it for `dev` or `main`. On a Windows runner it:
 
-1. Restores, builds (Release, with the version from the release tag) and runs the unit tests.
+1. Installs the pinned Inno Setup (version and SHA-256 in the workflow), checks that the .NET SDK matches `global.json`, fails on NuGet packages with known vulnerabilities, then restores, builds (Release, with the version from the release tag) and runs the unit tests.
 2. Builds the native load host in x64 and x86 (`tests/LoadHost`).
 3. Builds the installer.
 4. Installs it silently, loads the add-in with the load host, then uninstalls it (`scripts/installer/Test-Installer.ps1`), checking the registry and files at each step.
@@ -143,13 +143,28 @@ The load host (`loadhost.cpp`) imitates Outlook's COM calls without Outlook: `CL
 
 The CI runner is elevated, and COM ignores per-user class registrations for an elevated process. So during the load test the workflow runs `Install.ps1 register --machine`, which writes the class keys under HKLM and points them at the DLL the installer placed. It runs `unregister --machine` afterwards.
 
+`ci-ok` is the one check the branch rules require: it is green only when the build job passed. Its other jobs:
+
+- `pr-build` posts the test installer link on the PR and deletes older builds' artifacts (`scripts/ci/Update-PrBuild.ps1`). It always runs `main`'s copy of the script, so a PR cannot change what runs with these permissions.
+- `auto-merge` squash-merges a PR into `dev` once `ci-ok` is green, for Dependabot PRs and for the owner's PRs with the `automerge` label, with `--match-head-commit` so a later push is never merged unseen. It then calls `promote.yml`.
+
+Other workflows:
+
+- `promote.yml` keeps one open PR from `dev` to `main` and starts a build on `dev` when no pull request event will, because a PR or merge made with `GITHUB_TOKEN` starts no workflows.
+- `merge-main.yml` runs when a review is submitted. Only the owner's approval of the PR's current head commit counts. It waits for `ci-ok` on that commit, merges, starts the `main` build, cleans up the PR's installers and merges `main` back into `dev`. On failure it comments on the PR.
+- `security.yml` runs CodeQL (C# and the workflows) on PRs and pushes to `main`, and daily together with a NuGet advisory check of `main`.
+- `cleanup.yml` deletes test installers daily that no open PR needs any more.
+- `.github/dependabot.yml`: weekly version updates into `dev`, grouped per ecosystem (GitHub Actions, NuGet, .NET SDK). Security updates always target `main`.
+
+Branch rules: `main` needs a PR with the code owner's approval and a green `ci-ok`, no force pushes, no deletion. `dev` allows no force pushes or deletion. Third-party actions are pinned to a commit SHA.
+
 ## Release flow
 
-On a push to `main`:
+On a push to `main` (or a dispatch by `merge-main.yml`):
 
 1. The `version` job collects existing git tags and release tags (drafts included) and runs `scripts/release/Get-NextVersion.ps1`. The result is `vYYYY.MM.N`: the current UTC year and month, and one more than the highest N already used in that month (1 if there is none).
 2. The `build` job builds with that version and runs all the checks above. Pull requests build as `dev` with version 0.0.0.
-3. The `release` job runs `scripts/release/New-Changelog.ps1` and creates a draft GitHub release with all build outputs attached.
+3. The `release` job attests the build outputs (`actions/attest`), runs `scripts/release/New-Changelog.ps1` and creates a draft GitHub release with all of them attached.
 
 The changelog covers the commits (merge commits excluded) since the last published release, so drafts that were never published are included. Conventional commit prefixes pick the heading: `feat` goes under Features, `fix` under Fixes, everything else under Other. Publishing the draft creates the tag.
 

@@ -93,6 +93,11 @@ The add-in targets .NET Framework 4.8. The installer needs Inno Setup 6 and is b
 
 ## Releases
 
-Each merge to `main` builds the add-in and creates a draft release named `vYYYY.MM.N` (year, month, running number). The release notes are generated from the commit messages since the last published release. A maintainer reviews and publishes the draft. Publishing creates the tag; only the newest draft is kept.
+Work lands on `dev` first; `main` only changes through a release PR the maintainer approves:
 
-Each pull request from this repository gets one comment with a link to `Fromly-Setup-dev.exe` from its latest build, for testing before the merge. CI keeps only that build: a new push deletes the artifacts of the older runs, and closing the pull request deletes all of them. Pull request artifacts expire after 7 days, the artifact of a `main` build after 1 day (its files are kept in the draft release).
+- Pull requests target `dev`. Dependabot's weekly update PRs, and the maintainer's PRs with the `automerge` label, merge themselves once the `ci-ok` check is green.
+- While `dev` is ahead of `main`, CI keeps one open PR "Release: dev to main". Approving it merges it as soon as `ci-ok` is green on the approved commit. Dependabot security fixes go straight to `main` and are approved the same way.
+- Each merge to `main` creates a draft release named `vYYYY.MM.N` (year, month, running number). The release notes are generated from the commit messages since the last published release. The maintainer reviews and publishes the draft; publishing creates the tag, and only the newest draft is kept.
+- Every release file carries a build provenance attestation. Check a download with `gh attestation verify Fromly-Setup-vYYYY.MM.N.exe -R jannikjordan/fromly-outlook`, or compare it with `SHA256SUMS.txt`.
+
+Each pull request from this repository, the release PR included, gets one comment with a link to `Fromly-Setup-dev.exe` from its latest build, for testing before the merge. CI keeps only that build: a new push deletes the artifacts of the older runs, and closing or merging the pull request deletes all of them. Pull request artifacts expire after 7 days, the artifact of a `main` build after 1 day (its files are kept in the draft release). A daily job deletes any test installer no open PR needs.

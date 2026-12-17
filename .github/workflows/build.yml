@@ -1,31 +1,41 @@
 name: build
 
+# One workflow for every build, so ci-ok (the single required check) always comes from here.
+# - Pull requests: build, test, a test installer linked in the PR, and auto-merge into dev for
+#   Dependabot PRs and the owner's PRs labelled "automerge".
+# - dev (dispatch by promote.yml): the build for the dev -> main PR when no pull_request event
+#   fires, because a PR opened or a merge made with GITHUB_TOKEN starts no workflows.
+# - main (push, or dispatch by merge-main.yml): a draft release with attestations.
 on:
   pull_request:
-    # closed: deletes the PR's test installers, see pr-build.
-    types: [opened, synchronize, reopened, closed]
+    # labeled: "automerge" added after the first run. closed: deletes the PR's test installers.
+    types: [opened, synchronize, reopened, labeled, closed]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# Pushes to main are never cancelled, but GitHub keeps only one running and one pending run per
-# group: a newer pending run replaces an older pending one. A skipped commit gets no release of its
-# own; it still appears in the changelog of the next release. A newer push to a PR cancels the older run.
+# A new commit cancels the outdated PR run. Other PR events do not: a cancelled run leaves a red
+# ci-ok behind. Main runs queue (GitHub keeps one running and one pending per group; a skipped
+# commit gets no draft of its own but appears in the next one's changelog).
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'ci-main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 
 defaults:
   run:
     shell: pwsh
 
+env:
+  IS_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
 jobs:
   # Main only. Needs write access because draft releases are hidden from read-only tokens,
   # and the next version must count drafts too.
   version:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -50,7 +60,7 @@ jobs:
 
   build:
     needs: version
-    # version is skipped on pull requests; a skipped dependency would skip this job too.
+    # version is skipped outside main; a skipped dependency would skip this job too.
     if: ${{ !cancelled() && needs.version.result != 'failure' && github.event.action != 'closed' }}
     runs-on: windows-latest
     outputs:
@@ -58,14 +68,48 @@ jobs:
     env:
       TAG: ${{ needs.version.outputs.tag || 'dev' }}
       VERSION: ${{ needs.version.outputs.version || '0.0.0' }}
+      # Inno Setup is pinned instead of taken from the runner image. Dependabot cannot bump it:
+      # update version and hash together from https://github.com/jrsoftware/issrc/releases.
+      INNO_VERSION: 6.7.4
+      INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pinned Inno Setup
+        run: |
+          $tag = 'is-' + $env:INNO_VERSION.Replace('.', '_')
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION.exe" -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup hash mismatch: $hash" }
+          $dir = Join-Path $env:RUNNER_TEMP 'inno'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed ($($p.ExitCode))" }
+          # Build-Installer.ps1 takes ISCC.exe from PATH first.
+          $dir >> $env:GITHUB_PATH
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - name: Check SDK
+        run: |
+          # global.json allows newer feature bands of its major.minor only (Dependabot bumps it);
+          # a newer SDK preinstalled on the runner must not be picked.
+          $want = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version -replace '^(\d+\.\d+)\..*', '$1'
+          $version = dotnet --version
+          Write-Output "dotnet $version (global.json: $want)"
+          if (-not $version.StartsWith("$want.")) { throw "Expected .NET SDK $want, got $version" }
       - run: dotnet restore Fromly.sln
+      - name: Check packages for known vulnerabilities
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $report = dotnet list Fromly.sln package --vulnerable --include-transitive --format json | ConvertFrom-Json
+          $found = @($report.projects.frameworks.topLevelPackages + $report.projects.frameworks.transitivePackages | Where-Object { $_ })
+          if ($found.Count -gt 0) {
+            $found | ForEach-Object { Write-Output "::error::$($_.id) $($_.resolvedVersion) has known vulnerabilities" }
+            throw "$($found.Count) vulnerable package(s)"
+          }
+          Write-Output 'No vulnerable packages.'
       - run: dotnet build Fromly.sln -c Release --no-restore "-p:Version=$env:VERSION"
       - run: dotnet test Fromly.sln -c Release --no-build
 
@@ -118,16 +162,17 @@ jobs:
             '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           }
           [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", ($sums -join "`n") + "`n")
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Main: everything, handed to the release job. Its files then live in the draft release.
+      - if: ${{ env.IS_MAIN == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fromly-release
           path: dist/*
           if-no-files-found: error
-          # Main copies the files into the draft release, so its artifact is only a hand-over.
-          retention-days: ${{ github.event_name == 'push' && 1 || 7 }}
-      # Pull requests: the installer on its own, not zipped, so the PR comment links straight to it.
+          retention-days: 1
+      # PRs and dev: the installer on its own, not zipped, so the PR comment links straight to it.
       - id: setup
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ env.IS_MAIN != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/Fromly-Setup-${{ env.TAG }}.exe
@@ -135,14 +180,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Pull requests from this repository: one comment with the latest installer's link, and only the
-  # latest build's artifacts kept. On close, all of the PR's artifacts are deleted. Fork PRs get a
-  # read-only token, so they are skipped.
+  # The single required check for branch rules: green only if the build and all tests passed.
+  ci-ok:
+    name: ci-ok
+    needs: build
+    if: ${{ always() && github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs passed
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: |
+          if ($env:RESULT -ne 'success') { throw "build: $env:RESULT" }
+
+  # One comment with the latest installer's link per PR, and only the latest build's artifacts
+  # kept; on close all of them are deleted. For dev builds the comment goes on the open
+  # dev -> main PR. The script always comes from main, so a PR cannot change what runs with
+  # these permissions. Fork PRs get a read-only token, so they are skipped.
   pr-build:
     needs: build
     if: >-
-      ${{ !cancelled() && github.event_name == 'pull_request'
-          && github.event.pull_request.head.repo.full_name == github.repository
+      ${{ !cancelled()
+          && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+              || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'))
           && (needs.build.result == 'success' || github.event.action == 'closed') }}
     runs-on: ubuntu-latest
     permissions:
@@ -152,25 +212,105 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
-      BRANCH: ${{ github.event.pull_request.head.ref }}
-      SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SETUP_URL: ${{ needs.build.outputs.setup-url }}
+      CLOSED: ${{ github.event.action == 'closed' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          sparse-checkout: scripts/ci
           persist-credentials: false
-      - if: ${{ github.event.action != 'closed' }}
-        run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -RunId $env:GITHUB_RUN_ID -SetupUrl $env:SETUP_URL -Sha $env:SHA
-      - if: ${{ github.event.action == 'closed' }}
+      - run: |
+          $pr = $env:PR
+          if (-not $pr) {
+            $pr = gh pr list --repo $env:GITHUB_REPOSITORY --head dev --base main --state open --json number --jq '.[0].number'
+            if (-not $pr) { Write-Output 'No open dev -> main PR to comment on.'; exit 0 }
+          }
+          if ($env:CLOSED -eq 'true') {
+            ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $pr -Branch $env:BRANCH -Closed
+          } else {
+            ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $pr -Branch $env:BRANCH -RunId $env:GITHUB_RUN_ID -SetupUrl $env:SETUP_URL -Sha $env:SHA
+          }
+
+  # PRs into dev merge themselves once ci-ok is green: Dependabot PRs always, the owner's PRs when
+  # they carry the "automerge" label (agents add it). main stays gated by the owner's approval.
+  auto-merge:
+    needs: [ci-ok, pr-build]
+    if: >-
+      ${{ !cancelled() && needs.ci-ok.result == 'success'
+          && github.event_name == 'pull_request'
+          && github.event.pull_request.base.ref == 'dev'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && ((github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]')
+              || (contains(github.event.pull_request.labels.*.name, 'automerge')
+                  && github.event.pull_request.user.login == github.repository_owner)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # A PR gets several runs (opened, labeled, ...). Only the first green one merges; later
+      # ones must not touch the branch, which may already belong to a new PR.
+      - name: Squash merge into dev
+        id: merge
+        run: |
+          $state = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR" --jq '"\(.state) \(.merged) \(.head.sha)"'
+          if ($state -ne "open false $env:SHA") {
+            Write-Output "PR is '$state', not open at $env:SHA: nothing to do."
+            'merged=false' >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          gh pr merge $env:PR --repo $env:GITHUB_REPOSITORY --squash --match-head-commit $env:SHA
+          if ($LASTEXITCODE -ne 0) { throw 'merge failed' }
+          'merged=true' >> $env:GITHUB_OUTPUT
+      - name: Delete the merged branch
+        if: ${{ steps.merge.outputs.merged == 'true' }}
+        run: |
+          # Only delete the ref if it still points at the commit that was merged.
+          $current = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/$env:BRANCH" --jq .object.sha 2>$null
+          if ($current -eq $env:SHA) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/heads/$env:BRANCH" | Out-Null }
+          else { Write-Output "Branch moved on or is gone ($current), leaving it." }
+      # A merge made with GITHUB_TOKEN fires no "closed" event, so clean up here.
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - if: ${{ steps.merge.outputs.merged == 'true' }}
+        continue-on-error: true
         run: ./scripts/ci/Update-PrBuild.ps1 -Repo $env:GITHUB_REPOSITORY -Pr $env:PR -Branch $env:BRANCH -Closed
+
+  # A merge made with GITHUB_TOKEN starts no workflows, so open the dev -> main PR from here.
+  promote:
+    needs: auto-merge
+    if: ${{ !cancelled() && needs.auto-merge.outputs.merged == 'true' }}
+    uses: ./.github/workflows/promote.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
 
   # Main only: a draft release for the owner to review and publish. Publishing creates the tag.
   release:
     needs: [version, build]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -183,6 +323,11 @@ jobs:
         with:
           name: fromly-release
           path: dist
+      # Build provenance for every release file: `gh attestation verify <file> -R <repo>` proves it
+      # was built by this workflow from this repository.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Create draft release
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

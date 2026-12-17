@@ -35,10 +35,11 @@ function Invoke-Change([string]$What, [scriptblock]$Action) {
     }
 }
 
-# Pull request runs of this workflow on the PR's branch. Matching the workflow by file keeps
-# other workflows' artifacts; matching the branch also finds runs from before a force-push.
-$runs = gh api --paginate "repos/$Repo/actions/workflows/build.yml/runs?event=pull_request&branch=$([uri]::EscapeDataString($Branch))&per_page=100" `
-    --jq '.workflow_runs[].id'
+# Runs of this workflow on the PR's branch: pull request runs, and for dev also the runs
+# promote.yml dispatches. Matching the workflow by file keeps other workflows' artifacts;
+# matching the branch also finds runs from before a force-push. main is never a PR head here.
+$runs = gh api --paginate "repos/$Repo/actions/workflows/build.yml/runs?branch=$([uri]::EscapeDataString($Branch))&per_page=100" `
+    --jq '.workflow_runs[] | select(.event != "push") | .id'
 foreach ($run in $runs) {
     if ([long]$run -eq $RunId) {
         continue

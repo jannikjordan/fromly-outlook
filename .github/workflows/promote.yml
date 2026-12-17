@@ -1,0 +1,60 @@
+name: promote
+
+# Keeps one open PR dev -> main whenever dev has commits that main lacks. Merging it needs the
+# owner's approval and a green ci-ok (see merge-main.yml).
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Open or update the release PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          # A review request notifies the owner (CODEOWNERS requests it too).
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $env:GITHUB_REPOSITORY
+          $ahead = gh api "repos/$repo/compare/main...dev" --jq .ahead_by
+          if ($ahead -eq '0') { Write-Output 'dev has nothing new for main.'; exit 0 }
+
+          $pr = gh pr list --repo $repo --base main --head dev --state open --json number --jq '.[0].number'
+          if (-not $pr) {
+            $body = @(
+              'Staging (dev) is ready for a release.'
+              ''
+              '- Test it with the installer linked below once CI has run.'
+              '- CI must be green (check **ci-ok**).'
+              '- Approve this PR: merge-main.yml then merges it and the build creates the draft release.'
+              '- Commits added to dev later update this PR automatically.'
+            ) -join "`n"
+            gh pr create --repo $repo --base main --head dev --reviewer $env:OWNER --assignee $env:OWNER --title 'Release: dev to main' --body $body
+          } else {
+            Write-Output "PR #$pr already open, it now includes the latest dev."
+          }
+
+          # Pushes and merges made with GITHUB_TOKEN start no workflows. A human push to dev
+          # already started a build on this commit; otherwise start one so the PR gets ci-ok
+          # and its installer comment.
+          if ($env:EVENT -ne 'push') { gh workflow run build.yml --repo $repo --ref dev }

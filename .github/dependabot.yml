@@ -1,0 +1,55 @@
+# Version updates: weekly into dev, one grouped PR per ecosystem (major, minor and patch). They
+# merge themselves once ci-ok is green (build.yml, auto-merge) and reach main with the next
+# release PR. Security updates: as soon as an advisory appears, always into main (Dependabot
+# ignores target-branch for them); the owner approves them like a release PR.
+# The .NET SDK has no security updates in Dependabot, so it only gets version updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major, minor, patch]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      nuget:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major, minor, patch]
+      nuget-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: chore(deps)
