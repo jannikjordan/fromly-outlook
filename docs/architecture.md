@@ -109,9 +109,51 @@ Every value is read on its own, and an error is written in its place, with the H
 
 `ComposeWatcher` logs every decision with the rule from `SenderPolicy.Decide(..., out reason)`. After it sets a sender it logs `SendUsingAccount` and `SentOnBehalfOfName` right away and again after the redraw on the inspector's first `Activate`, to show whether Outlook kept the values.
 
+## Signatures
+
+Outlook marks the signature in a compose item with the hidden Word bookmark `_MailAutoSig`. `SignatureTracker` watches every new compose item (inspector or inline response) while at least one address has a signature mapping, and `SignatureSwapper` replaces only that bookmark's range. Word is late bound through `Inspector.WordEditor` or `Explorer.ActiveInlineResponseWordEditor`.
+
+```mermaid
+flowchart TD
+    A[Compose item tracked] --> B{Bookmark within 2 s?}
+    B -->|yes| C[Fingerprint signature, apply mapping of the opening sender]
+    B -->|no| D{Opening sender mapped to a signature?}
+    D -->|yes| E[Insert at Outlook's spot: start of the third paragraph]
+    D -->|no| F[Leave the item alone]
+    C --> G[PropertyChange SendUsingAccount or SentOnBehalfOfName]
+    E --> G
+    G --> H{Signature still matches the fingerprint?}
+    H -->|no| F
+    H -->|yes| I[Wait 300 ms for Outlook's own swap, then apply mapping]
+    I --> G
+```
+
+Rules (`Signature.OnOpen`, `Signature.OnChange`, pure and unit tested):
+
+- Each address maps to a choice for new mails and one for replies and forwards: a signature name, "No signature" (`<none>`), or nothing, which means Outlook's own choice.
+- On open, only a mapped sender changes the signature.
+- On a From change between two unmapped senders, Fromly does nothing; Outlook swaps between account signatures by itself. When either sender is mapped, the new sender's mapping applies, and an unmapped sender gets the signature Outlook assigns to its account (`New Signature` and `Reply-Forward Signature` under the profile's account keys in the registry, read by `SignatureStore.OutlookDefault`). If that signature is unknown, for example a roaming signature without a local file, the item is left as it is.
+
+Behaviour of Outlook this relies on, tested on Microsoft 365 Apps 16.0.20625:
+
+- Outlook does not change the signature when code sets the sender, so the add-in does it.
+- On a manual From change, `MailItem.PropertyChange` fires for `SendUsingAccount` and then `SentOnBehalfOfName`, also in inline replies and for "Other Email Address". Outlook then swaps the signature between account signatures itself, and removes it together with the bookmark when the new account has none. The tracker therefore checks for user edits inside the first event, remembers where the signature started, and swaps 300 ms later, after Outlook.
+- The signature HTML is rendered in a hidden helper mail item, and its `WordEditor.Content.FormattedText` is copied into the bookmark range; the bookmark is set again on the result. `Range.InsertFile` adds the file as an attachment instead, and `Documents.Open` and `Documents.Add` are not available in Outlook's editor. Word in the helper item does not load `file:` pictures, so pictures from the signature folder are attached to the helper with a content ID (`PR_ATTACH_CONTENT_ID`) and the HTML points at `cid:`. The sent mail carries them as embedded pictures. Other local or network picture paths are dropped, and so are local or network paths in links, backgrounds and a `<base>` tag (`SignatureHtml.Sanitize`, a small tokenizer that reads real tags and attributes, also inside Office conditional comments). CSS in style attributes (HTML-decoded) and style elements goes through a token scanner (`SignatureHtml.CleanCss`): comments are dropped, strings copied, and names and url values read with their CSS escapes undone per token. A url stays only if it is a web, `data:` or `cid:` url, otherwise it becomes `none`; `@import` and the functions `expression`, `image` and `image-set` drop the whole CSS. Outlook would not send such references, and opening a network path can send Windows credentials. Web pictures stay links.
+- Plain text mails take the `.txt` file through `Range.Text`. Rich Text mails have no bookmark and are skipped.
+
+Safety:
+
+- User edits win. A signature the user deleted (its bookmark gone before Outlook's swap) is not put back. The tracker keeps a fingerprint of the signature (`Signature.Fingerprint`: SHA-256 of the range's `WordOpenXML` body without the ids Word renews on every read and the proofing marks it adds while the user types, plus link targets and picture data). If the signature changed since Fromly last saw it, the item is left alone.
+- Each swap is one custom undo record ("Fromly signature"). If it fails half way and the body changed, that record is undone. A swap is skipped while another custom undo record is open.
+- Files are read only from `%APPDATA%\Microsoft\<signatures folder>` (the name Outlook records in `Common\General\Signatures`): signature names must be plain file names, every folder on the way must be a real directory (no reparse point), and files are size-limited (1 MB for signatures, 4 MB per picture, 20 pictures).
+- A swap still waiting when the user clicks Send runs before the mail goes. `Close` only ends the watch once the item is really gone, since the "save changes?" prompt can cancel it.
+- The helper item raises `NewInspector`; `ComposeWatcher` ignores it while `SignatureSwapper.InHelper` is set.
+
+Limits: a signature edit made in the 300 ms between picking a new From and the swap is not seen (the swap is one undo step); the signatures folder is trusted as far as `%APPDATA%` (a redirected `%APPDATA%` is read like Outlook reads it); an item that opens without a signature and without a sender mapped to one is never changed, also after a later From change (where to put a signature into text the user already wrote is a guess); edits made to the signature before a switch between two unmapped senders are Outlook's to handle; after "No signature" and a later insert, one extra empty line can remain above the signature.
+
 ## Settings
 
-`SettingsStore` reads and writes `%APPDATA%\Fromly\settings.json`. The file holds a `profiles` object keyed by Outlook profile name (case-insensitive), so two profiles keep separate choices. Each profile has `defaultSender`, `applyToRepliesAndForwards` and `manualAddresses`.
+`SettingsStore` reads and writes `%APPDATA%\Fromly\settings.json`. The file holds a `profiles` object keyed by Outlook profile name (case-insensitive), so two profiles keep separate choices. Each profile has `defaultSender`, `applyToRepliesAndForwards`, `manualAddresses`, `signatures` (address to `newMail` and `reply`) and `switchSignatures` (missing means on). Loading drops signature entries whose address or name is not valid.
 
 Saving writes a temporary file and replaces the original, so a crash cannot leave half a file. A missing or unreadable file yields defaults and a log entry. The log is `%LOCALAPPDATA%\Fromly\addin.log`, with one rotated copy after 1 MB.
 

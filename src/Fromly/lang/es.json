@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Remitente predeterminado",
   "ribbon.button": "Remitente predeterminado",
-  "ribbon.supertip": "Elige el remitente con el que empiezan los correos nuevos, incluidos los buzones compartidos.",
+  "ribbon.supertip": "Elija el remitente con el que empiezan los correos nuevos, buzones compartidos incluidos, y una firma por dirección.",
   "dialog.title": "Remitente predeterminado",
-  "dialog.intro": "Los correos nuevos empiezan con este remitente. Puedes seguir cambiando De en cada correo.",
+  "dialog.intro": "Los correos nuevos empiezan con el remitente elegido. Cada dirección puede tener sus propias firmas, que cambian al cambiar De.",
   "dialog.none": "Ninguno (valor predeterminado de Outlook)",
+  "dialog.column.sender": "Remitente predeterminado",
+  "dialog.column.newMail": "Firma: correos nuevos",
+  "dialog.column.reply": "Firma: respuestas",
   "dialog.group.accounts": "Cuentas",
   "dialog.group.shared": "Buzones compartidos",
   "dialog.group.manual": "Agregadas por ti",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Actualizar",
   "dialog.diagnostics": "Diagnóstico",
   "dialog.remove": "Quitar",
-  "dialog.replies": "Aplicar también a respuestas y reenvíos",
+  "dialog.replies": "Aplicar también el remitente predeterminado a respuestas y reenvíos",
+  "dialog.switchSignatures": "Cambiar la firma al cambiar De",
   "dialog.save": "Guardar",
   "dialog.cancel": "Cancelar",
   "add.title": "Agregar dirección",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Informe anonimizado (para compartir)",
   "diagnostics.full": "Informe completo",
   "diagnostics.saved": "El informe de diagnóstico se guardó aquí:\n{0}",
-  "diagnostics.failed": "No se pudo escribir el informe de diagnóstico. Los detalles están en el archivo de registro."
+  "diagnostics.failed": "No se pudo escribir el informe de diagnóstico. Los detalles están en el archivo de registro.",
+  "signature.outlookDefault": "Predeterminada de Outlook",
+  "signature.none": "Sin firma",
+  "signature.missing": "{0} (no encontrada)"
 }

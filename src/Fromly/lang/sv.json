@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Standardavsändare",
   "ribbon.button": "Standardavsändare",
-  "ribbon.supertip": "Välj vilken avsändare nya e-postmeddelanden ska börja med, inklusive delade brevlådor.",
+  "ribbon.supertip": "Välj avsändaren som nya mejl börjar med, delade postlådor inräknade, och en signatur för varje adress.",
   "dialog.title": "Standardavsändare",
-  "dialog.intro": "Nya e-postmeddelanden börjar med den här avsändaren. Du kan fortfarande ändra Från i varje meddelande.",
+  "dialog.intro": "Nya mejl börjar med den valda avsändaren. Varje adress kan ha egna signaturer, som följer med när du ändrar Från.",
   "dialog.none": "Ingen (Outlooks standard)",
+  "dialog.column.sender": "Standardavsändare",
+  "dialog.column.newMail": "Signatur: nya mejl",
+  "dialog.column.reply": "Signatur: svar",
   "dialog.group.accounts": "Konton",
   "dialog.group.shared": "Delade brevlådor",
   "dialog.group.manual": "Tillagda av dig",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Uppdatera",
   "dialog.diagnostics": "Diagnostik",
   "dialog.remove": "Ta bort",
-  "dialog.replies": "Använd även för svar och vidarebefordringar",
+  "dialog.replies": "Använd standardavsändaren även för svar och vidarebefordringar",
+  "dialog.switchSignatures": "Byt signatur när Från ändras",
   "dialog.save": "Spara",
   "dialog.cancel": "Avbryt",
   "add.title": "Lägg till adress",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Anonymiserad rapport (att dela)",
   "diagnostics.full": "Fullständig rapport",
   "diagnostics.saved": "Diagnostikrapporten sparades här:\n{0}",
-  "diagnostics.failed": "Diagnostikrapporten kunde inte skrivas. Detaljer finns i loggfilen."
+  "diagnostics.failed": "Diagnostikrapporten kunde inte skrivas. Detaljer finns i loggfilen.",
+  "signature.outlookDefault": "Outlooks standard",
+  "signature.none": "Ingen signatur",
+  "signature.missing": "{0} (hittades inte)"
 }

@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Výchozí odesílatel",
   "ribbon.button": "Výchozí odesílatel",
-  "ribbon.supertip": "Vyberte odesílatele, kterým začínají nové e-maily, včetně sdílených schránek.",
+  "ribbon.supertip": "Vyberte odesílatele nových e-mailů, včetně sdílených schránek, a podpis pro každou adresu.",
   "dialog.title": "Výchozí odesílatel",
-  "dialog.intro": "Nové e-maily začínají tímto odesílatelem. Pole Od můžete u každého e-mailu stále změnit.",
+  "dialog.intro": "Nové e-maily začínají vybraným odesílatelem. Každá adresa může mít vlastní podpisy, které se změní, když změníte Od.",
   "dialog.none": "Žádný (výchozí nastavení Outlooku)",
+  "dialog.column.sender": "Výchozí odesílatel",
+  "dialog.column.newMail": "Podpis: nové e-maily",
+  "dialog.column.reply": "Podpis: odpovědi",
   "dialog.group.accounts": "Účty",
   "dialog.group.shared": "Sdílené schránky",
   "dialog.group.manual": "Přidáno vámi",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Aktualizovat",
   "dialog.diagnostics": "Diagnostika",
   "dialog.remove": "Odebrat",
-  "dialog.replies": "Použít také pro odpovědi a přeposlání",
+  "dialog.replies": "Použít výchozího odesílatele i pro odpovědi a přeposlání",
+  "dialog.switchSignatures": "Měnit podpis při změně pole Od",
   "dialog.save": "Uložit",
   "dialog.cancel": "Storno",
   "add.title": "Přidat adresu",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Anonymizovaná zpráva (ke sdílení)",
   "diagnostics.full": "Úplná zpráva",
   "diagnostics.saved": "Diagnostická zpráva byla uložena sem:\n{0}",
-  "diagnostics.failed": "Diagnostickou zprávu se nepodařilo zapsat. Podrobnosti najdete v souboru protokolu."
+  "diagnostics.failed": "Diagnostickou zprávu se nepodařilo zapsat. Podrobnosti najdete v souboru protokolu.",
+  "signature.outlookDefault": "Výchozí z Outlooku",
+  "signature.none": "Bez podpisu",
+  "signature.missing": "{0} (nenalezeno)"
 }
