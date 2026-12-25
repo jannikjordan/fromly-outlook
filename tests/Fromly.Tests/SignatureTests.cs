@@ -143,78 +143,83 @@ namespace Fromly.Tests
         public void RegistryNameRejectsPaths() =>
             Assert.Null(Signature.DecodeRegistryName(Encoding.Unicode.GetBytes("..\\..\\x\0")));
 
-        [Fact]
-        public void SourcesAreRewrittenInAnyQuoting()
-        {
-            var html = "<img src=\"a_files/one.png\"><img SRC='a_files/two%20x.png'><img src=a_files/three.png alt=x><v:imagedata src=\"a_files/four.png\"/>";
-
-            var result = Signature.RewriteSources(html, url => "cid:" + url.Replace("a_files/", ""));
-
-            Assert.Equal("<img src=\"cid:one.png\"><img SRC=\"cid:two%20x.png\"><img src=\"cid:three.png\" alt=x><v:imagedata src=\"cid:four.png\"/>", result);
-        }
+        private static string Clean(string html) => SignatureHtml.Sanitize(html, url => "cid:" + url.Replace("a_files/", ""));
 
         [Fact]
-        public void SourcesStayWhenNotReplaced()
-        {
-            const string html = "<img src='https://x.com/a.png'><p>src is text</p>";
+        public void SourcesAreRewrittenInAnyQuoting() =>
+            Assert.Equal("<img src=\"cid:one.png\"><img SRC=\"cid:two%20x.png\"><img src=\"cid:three.png\" alt=\"x\"><v:imagedata src=\"cid:four.png\" />",
+                Clean("<img src=\"a_files/one.png\"><img SRC='a_files/two%20x.png'><img src=a_files/three.png alt=x><v:imagedata src=\"a_files/four.png\"/>"));
 
-            Assert.Equal(html, Signature.RewriteSources(html, url => null));
-        }
+        [Fact]
+        public void LinkedSourcesStay() =>
+            Assert.Equal("<img src=\"https://x.com/a.png\"><p>src is text</p>", Clean("<img src='https://x.com/a.png'><p>src is text</p>"));
 
         [Fact]
         public void SourceUrlsAreHtmlDecoded()
         {
             string seen = null;
-            Signature.RewriteSources("<img src=\"a_files/x.png?a=1&amp;b=2\">", url => seen = url);
+            SignatureHtml.Sanitize("<img src=\"a_files/x.png?a=1&amp;b=2\">", url => seen = url);
 
             Assert.Equal("a_files/x.png?a=1&b=2", seen);
         }
+
+        [Fact]
+        public void SourcesWithoutAReplacementAreEmptied() =>
+            Assert.Equal("<img src=\"\">", SignatureHtml.Sanitize("<img src=\"file:///C:/x.png\">", url => null));
+
+        [Fact]
+        public void AttributesInsideOtherValuesAreText() =>
+            Assert.Equal("<img alt=\"src='https://example.test/\" src=\"cid:file://srv/share/x.png\" title=\"'\">",
+                Clean("<img alt=\"src='https://example.test/\" src=\"file://srv/share/x.png\" title=\"'\">"));
+
+        [Fact]
+        public void ConditionalCommentsAreSanitizedInside() =>
+            Assert.Equal("<!--[if gte vml 1]><v:imagedata src=\"cid:x.png\" o:href=\"\" /><![endif]--><![if !vml]><img src=\"cid:x.png\"><![endif]>",
+                Clean("<!--[if gte vml 1]><v:imagedata src=\"a_files/x.png\" o:href=\"file:///C:/x.png\"/><![endif]--><![if !vml]><img src=\"a_files/x.png\"><![endif]>"));
+
+        [Fact]
+        public void PlainCommentsScriptsAndBaseAreDropped() =>
+            Assert.Equal("<head></head><p>x</p>",
+                Clean("<head><base href=\"file:///C:/\"><!-- <img src=\"\\\\srv\\x.png\"> --></head><script>var a = '<img src=\"//srv/x\">';</script><p>x</p>"));
 
         [Theory]
         [InlineData("<a href=\"\\\\srv\\share\\x\">x</a>", "<a href=\"\">x</a>")]
         [InlineData("<a href='file:///C:/x'>x</a>", "<a href=\"\">x</a>")]
         [InlineData("<td background=//srv/x.png>", "<td background=\"\">")]
+        [InlineData("<a href=\"&quot;\\\\srv\\x&quot;\">x</a>", "<a href=\"\">x</a>")]
         [InlineData("<p style=\"background:url('\\\\srv\\x.png')\">", "<p style=\"background:none\">")]
         [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style=\"background-image: none\">")]
         [InlineData("<p style=\"background:url(&quot;file://srv/share/x.png&quot;)\">", "<p style=\"background:none\">")]
-        [InlineData("<p style=\"background:url(\\66 ile://srv/x.png)\">", "<p style=\"background:none\">")]
+        [InlineData("<p style=\"background:u&#114;l(file://srv/share/x.png)\">", "<p style=\"background:none\">")]
         [InlineData("<p style=\"background:url(a_files/x.png)\">", "<p style=\"background:none\">")]
-        [InlineData("<a href=\"&quot;\\\\srv\\x&quot;\">x</a>", "<a href=\"\">x</a>")]
-        [InlineData("<head><base href=\"file:///C:/\"></head>", "<head></head>")]
-        public void LocalReferencesAreDropped(string html, string expected) =>
-            Assert.Equal(expected, Signature.DropLocalReferences(html));
+        [InlineData("<img srcset=\"//srv/x.png 2x\" src=\"https://x.com/a.png\">", "<img src=\"https://x.com/a.png\">")]
+        public void LocalReferencesAreDropped(string html, string expected) => Assert.Equal(expected, Clean(html));
 
         [Theory]
-        [InlineData("<p style=\"background:\\75 rl(file://srv/x.png)\">")]
-        [InlineData("<p style=\"background:u\\rl('//srv/x.png')\">")]
-        [InlineData("<p style='width:expression(alert(1))'>")]
-        public void HiddenCssResourcesDropTheStyle(string html) =>
-            Assert.Equal("<p style=\"\">", Signature.DropLocalReferences(html));
-
-        [Fact]
-        public void EncodedCssUrlsAreSeen() =>
-            Assert.Equal("<p style=\"background:none\">", Signature.DropLocalReferences("<p style=\"background:u&#114;l(file://srv/share/x.png)\">"));
+        [InlineData("background:\\75 rl(file://srv/x.png)")]
+        [InlineData("background:\\75\r\nrl(file://srv/x.png)")]
+        [InlineData("background:\\75\rrl(file://srv/x.png)")]
+        [InlineData("background:u\\rl('//srv/x.png')")]
+        [InlineData("width:expression(alert(1))")]
+        [InlineData("@import '//srv/x.css';")]
+        public void HiddenCssResourcesDropTheCss(string css) => Assert.Equal("", SignatureHtml.CleanCss(css));
 
         [Fact]
         public void StyleElementsAreCleaned() =>
             Assert.Equal("<style>@font-face{src:none} p{color:red}</style>",
-                Signature.DropLocalReferences("<style>@font-face{src:url(\\\\srv\\f.ttf)} p{color:red}</style>"));
-
-        [Fact]
-        public void StyleElementWithImportIsEmptied() =>
-            Assert.Equal("<style></style>", Signature.DropLocalReferences("<style>@import '//srv/x.css';</style>"));
+                Clean("<style>@font-face{src:url(\\\\srv\\f.ttf)} p{color:red}</style>"));
 
         [Fact]
         public void PlainStylesStay() =>
-            Assert.Equal("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">x</p>",
-                Signature.DropLocalReferences("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">x</p>"));
+            Assert.Equal("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">Grüße</p>",
+                Clean("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">Grüße</p>"));
 
         [Fact]
         public void WebAndMailLinksStay()
         {
-            const string html = "<a href=\"https://x.com\">a</a><a href='mailto:a@x.com'>b</a><link rel=File-List href=\"Name_files/filelist.xml\"><p style=\"background:url(https://x.com/a.png)\">";
+            const string html = "<a href=\"https://x.com\">a</a><a href=\"mailto:a@x.com\">b</a><link rel=\"File-List\" href=\"Name_files/filelist.xml\"><p style=\"background:url(https://x.com/a.png)\">";
 
-            Assert.Equal(html, Signature.DropLocalReferences(html));
+            Assert.Equal(html, Clean(html));
         }
 
         [Theory]

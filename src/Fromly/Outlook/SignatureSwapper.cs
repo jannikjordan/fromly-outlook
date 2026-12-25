@@ -108,7 +108,7 @@ namespace Fromly.Outlook
                         // Word renders the HTML in a hidden item; its formatted content is copied over.
                         InHelper = true;
                         helper = (Ol.MailItem)_app.CreateItem(Ol.OlItemType.olMailItem);
-                        helper.HTMLBody = EmbedImages(helper, Signature.DropLocalReferences(html));
+                        helper.HTMLBody = EmbedImages(helper, html);
                         dynamic helperEditor = helper.GetInspector.WordEditor;
                         content = helperEditor.Content.FormattedText;
                     }
@@ -185,12 +185,8 @@ namespace Fromly.Outlook
         private string EmbedImages(Ol.MailItem helper, string html)
         {
             var embedded = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            return Signature.RewriteSources(html, url =>
+            return SignatureHtml.Sanitize(html, url =>
             {
-                if (Signature.IsLinkedSource(url))
-                {
-                    return null;
-                }
                 var path = embedded.Count < MaxImages ? _store.ImagePath(url) : null;
                 if (path == null)
                 {
