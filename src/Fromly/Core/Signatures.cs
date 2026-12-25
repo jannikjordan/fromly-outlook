@@ -217,15 +217,19 @@ namespace Fromly.Core
             var result = BaseTag.Replace(html ?? "", "");
             result = LinkAttribute.Replace(result, match =>
                 IsLocalPath(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value)) ? match.Groups["attr"].Value + "\"\"" : match.Value);
+            // CSS has its own escapes, so its urls are allowed only when plainly a web address,
+            // embedded data or an attachment. "none" fits every property that takes a url.
             return CssUrl.Replace(result, match =>
-                IsLocalPath(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value)) ? "url(\"\")" : match.Value);
+                IsLinkedSource(Unquote(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value))) ? match.Value : "none");
         }
+
+        private static string Unquote(string value) => (value ?? "").Trim().Trim('"', '\'').Trim();
 
         // A file URL, a drive path, or a network path (\\server or //server).
         private static bool IsLocalPath(string url)
         {
-            var value = (url ?? "").Trim();
-            return value.StartsWith("\\", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal)
+            var value = Unquote(url);
+            return value.IndexOf('\\') >= 0 || value.StartsWith("\\", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal)
                 || value.StartsWith("/\\", StringComparison.Ordinal) || value.StartsWith("\\/", StringComparison.Ordinal)
                 || value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
                 || Regex.IsMatch(value, @"^[A-Za-z]:[\\/]");

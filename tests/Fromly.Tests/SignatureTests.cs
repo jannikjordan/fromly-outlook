@@ -174,8 +174,12 @@ namespace Fromly.Tests
         [InlineData("<a href=\"\\\\srv\\share\\x\">x</a>", "<a href=\"\">x</a>")]
         [InlineData("<a href='file:///C:/x'>x</a>", "<a href=\"\">x</a>")]
         [InlineData("<td background=//srv/x.png>", "<td background=\"\">")]
-        [InlineData("<p style=\"background:url('\\\\srv\\x.png')\">", "<p style=\"background:url(\"\")\">")]
-        [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style='background-image: url(\"\")'>")]
+        [InlineData("<p style=\"background:url('\\\\srv\\x.png')\">", "<p style=\"background:none\">")]
+        [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style='background-image: none'>")]
+        [InlineData("<p style=\"background:url(&quot;file://srv/share/x.png&quot;)\">", "<p style=\"background:none\">")]
+        [InlineData("<p style=\"background:url(\\66 ile://srv/x.png)\">", "<p style=\"background:none\">")]
+        [InlineData("<p style=\"background:url(a_files/x.png)\">", "<p style=\"background:none\">")]
+        [InlineData("<a href=\"&quot;\\\\srv\\x&quot;\">x</a>", "<a href=\"\">x</a>")]
         [InlineData("<head><base href=\"file:///C:/\"></head>", "<head></head>")]
         public void LocalReferencesAreDropped(string html, string expected) =>
             Assert.Equal(expected, Signature.DropLocalReferences(html));
