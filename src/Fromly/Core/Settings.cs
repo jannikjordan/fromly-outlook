@@ -21,7 +21,42 @@ namespace Fromly.Core
         [DataMember(Name = "manualAddresses", Order = 3)]
         public List<string> ManualAddresses { get; set; } = new List<string>();
 
+        /// <summary>Signatures per sender address; an address that is missing keeps Outlook's signature.</summary>
+        [DataMember(Name = "signatures", Order = 4, EmitDefaultValue = false)]
+        public Dictionary<string, SignatureChoice> Signatures { get; set; } = NewSignatureMap();
+
+        // Nullable so a file written before this option existed reads as "on".
+        [DataMember(Name = "switchSignatures", Order = 5, EmitDefaultValue = false)]
+        private bool? _switchSignatures;
+
+        /// <summary>Swap the signature live when From changes, not only when the mail opens.</summary>
+        internal bool SwitchSignaturesOnFromChange
+        {
+            get => _switchSignatures ?? true;
+            set => _switchSignatures = value;
+        }
+
         internal bool HasDefault => !string.IsNullOrWhiteSpace(DefaultSender);
+
+        private static Dictionary<string, SignatureChoice> NewSignatureMap() =>
+            new Dictionary<string, SignatureChoice>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>A deep copy, so the dialog can edit without touching the live settings.</summary>
+        internal ProfileSettings Clone()
+        {
+            var copy = new ProfileSettings
+            {
+                DefaultSender = DefaultSender,
+                ApplyToRepliesAndForwards = ApplyToRepliesAndForwards,
+                ManualAddresses = new List<string>(ManualAddresses),
+                _switchSignatures = _switchSignatures,
+            };
+            foreach (var entry in Signatures)
+            {
+                copy.Signatures[entry.Key] = new SignatureChoice { NewMail = entry.Value.NewMail, Reply = entry.Value.Reply };
+            }
+            return copy;
+        }
 
         [OnDeserialized]
         private void FillNulls(StreamingContext _)
@@ -38,6 +73,21 @@ namespace Fromly.Core
                 .Select(a => a.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            // Signature names become file paths, so only plain file names survive.
+            var signatures = NewSignatureMap();
+            foreach (var entry in Signatures ?? new Dictionary<string, SignatureChoice>())
+            {
+                if (entry.Value == null || !Address.IsValid(entry.Key))
+                {
+                    continue;
+                }
+                var choice = new SignatureChoice { NewMail = Signature.Clean(entry.Value.NewMail), Reply = Signature.Clean(entry.Value.Reply) };
+                if (!choice.IsEmpty)
+                {
+                    signatures[entry.Key.Trim()] = choice;
+                }
+            }
+            Signatures = signatures;
         }
     }
 

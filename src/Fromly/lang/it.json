@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Mittente predefinito",
   "ribbon.button": "Mittente predefinito",
-  "ribbon.supertip": "Scegli il mittente con cui iniziano i nuovi messaggi, incluse le cassette postali condivise.",
+  "ribbon.supertip": "Scegli il mittente con cui partono le nuove e-mail, cassette condivise incluse, e una firma per indirizzo.",
   "dialog.title": "Mittente predefinito",
-  "dialog.intro": "I nuovi messaggi iniziano con questo mittente. Puoi comunque modificare il campo Da in ogni messaggio.",
+  "dialog.intro": "Le nuove e-mail partono dal mittente selezionato. Ogni indirizzo può avere le proprie firme, che cambiano quando cambi Da.",
   "dialog.none": "Nessuno (predefinito di Outlook)",
+  "dialog.column.sender": "Mittente predefinito",
+  "dialog.column.newMail": "Firma: nuove e-mail",
+  "dialog.column.reply": "Firma: risposte",
   "dialog.group.accounts": "Account",
   "dialog.group.shared": "Cassette postali condivise",
   "dialog.group.manual": "Aggiunti da te",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Aggiorna",
   "dialog.diagnostics": "Diagnostica",
   "dialog.remove": "Rimuovi",
-  "dialog.replies": "Applica anche a risposte e inoltri",
+  "dialog.replies": "Applica il mittente predefinito anche a risposte e inoltri",
+  "dialog.switchSignatures": "Cambia la firma quando cambia Da",
   "dialog.save": "Salva",
   "dialog.cancel": "Annulla",
   "add.title": "Aggiungi indirizzo",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Rapporto anonimizzato (da condividere)",
   "diagnostics.full": "Rapporto completo",
   "diagnostics.saved": "Il rapporto di diagnostica è stato salvato qui:\n{0}",
-  "diagnostics.failed": "Impossibile scrivere il rapporto di diagnostica. I dettagli sono nel file di log."
+  "diagnostics.failed": "Impossibile scrivere il rapporto di diagnostica. I dettagli sono nel file di log.",
+  "signature.outlookDefault": "Predefinita di Outlook",
+  "signature.none": "Nessuna firma",
+  "signature.missing": "{0} (non trovata)"
 }

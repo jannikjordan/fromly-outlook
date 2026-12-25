@@ -151,5 +151,66 @@ namespace Fromly.Tests
 
             Assert.False(new SettingsStore(path).Load("Work").HasDefault);
         }
+
+        [Fact]
+        public void SignaturesRoundTrip()
+        {
+            var settings = new ProfileSettings { SwitchSignaturesOnFromChange = false };
+            settings.Signatures["team@x.com"] = new SignatureChoice { NewMail = "Team", Reply = Signature.NoneValue };
+            Store().Save("Work", settings);
+
+            var loaded = Store().Load("Work");
+
+            Assert.False(loaded.SwitchSignaturesOnFromChange);
+            Assert.Equal("Team", loaded.Signatures["TEAM@x.com"].NewMail);
+            Assert.Equal(Signature.NoneValue, loaded.Signatures["team@x.com"].Reply);
+        }
+
+        [Fact]
+        public void SwitchingSignaturesIsOnInOlderFiles()
+        {
+            var path = Path.Combine(_dir, "settings.json");
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(path, "{\"profiles\":{\"Work\":{\"defaultSender\":\"a@x.com\"}}}");
+
+            var loaded = new SettingsStore(path).Load("Work");
+
+            Assert.True(loaded.SwitchSignaturesOnFromChange);
+            Assert.Empty(loaded.Signatures);
+        }
+
+        [Fact]
+        public void UnsafeSignatureEntriesAreDropped()
+        {
+            var path = Path.Combine(_dir, "settings.json");
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(path, "{\"profiles\":{\"Work\":{\"signatures\":{" +
+                "\"not an address\":{\"newMail\":\"Team\"}," +
+                "\"a@x.com\":{\"newMail\":\"..\\\\..\\\\evil\",\"reply\":\"CON\"}," +
+                "\"b@x.com\":{\"newMail\":\"Team\",\"reply\":\"C:\\\\x\"}," +
+                "\"c@x.com\":null}}}}");
+
+            var loaded = new SettingsStore(path).Load("Work");
+
+            Assert.Single(loaded.Signatures);
+            Assert.Equal("Team", loaded.Signatures["b@x.com"].NewMail);
+            Assert.Null(loaded.Signatures["b@x.com"].Reply);
+        }
+
+        [Fact]
+        public void CloneIsDeep()
+        {
+            var settings = new ProfileSettings { DefaultSender = "a@x.com", ManualAddresses = { "m@x.com" } };
+            settings.Signatures["a@x.com"] = new SignatureChoice { NewMail = "One" };
+
+            var copy = settings.Clone();
+            copy.Signatures["a@x.com"].NewMail = "Two";
+            copy.ManualAddresses.Add("n@x.com");
+            copy.SwitchSignaturesOnFromChange = false;
+
+            Assert.Equal("One", settings.Signatures["a@x.com"].NewMail);
+            Assert.Single(settings.ManualAddresses);
+            Assert.True(settings.SwitchSignaturesOnFromChange);
+        }
     }
 }

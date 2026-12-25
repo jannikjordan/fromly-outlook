@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Remetente padrão",
   "ribbon.button": "Remetente padrão",
-  "ribbon.supertip": "Escolha o remetente com que os novos e-mails começam, incluindo caixas de correio compartilhadas.",
+  "ribbon.supertip": "Escolha o remetente com que os novos e-mails começam, caixas partilhadas incluídas, e uma assinatura por endereço.",
   "dialog.title": "Remetente padrão",
-  "dialog.intro": "Os novos e-mails começam com este remetente. Ainda é possível alterar o campo De em cada e-mail.",
+  "dialog.intro": "Os novos e-mails começam com o remetente selecionado. Cada endereço pode ter as suas próprias assinaturas, que mudam quando altera De.",
   "dialog.none": "Nenhum (padrão do Outlook)",
+  "dialog.column.sender": "Remetente predefinido",
+  "dialog.column.newMail": "Assinatura: novos e-mails",
+  "dialog.column.reply": "Assinatura: respostas",
   "dialog.group.accounts": "Contas",
   "dialog.group.shared": "Caixas de correio compartilhadas",
   "dialog.group.manual": "Adicionados manualmente",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Atualizar",
   "dialog.diagnostics": "Diagnóstico",
   "dialog.remove": "Remover",
-  "dialog.replies": "Aplicar também a respostas e encaminhamentos",
+  "dialog.replies": "Aplicar também o remetente predefinido a respostas e reencaminhamentos",
+  "dialog.switchSignatures": "Mudar a assinatura quando De muda",
   "dialog.save": "Salvar",
   "dialog.cancel": "Cancelar",
   "add.title": "Adicionar endereço",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Relatório anonimizado (para partilhar)",
   "diagnostics.full": "Relatório completo",
   "diagnostics.saved": "O relatório de diagnóstico foi guardado aqui:\n{0}",
-  "diagnostics.failed": "Não foi possível escrever o relatório de diagnóstico. Os detalhes estão no ficheiro de registo."
+  "diagnostics.failed": "Não foi possível escrever o relatório de diagnóstico. Os detalhes estão no ficheiro de registo.",
+  "signature.outlookDefault": "Predefinição do Outlook",
+  "signature.none": "Sem assinatura",
+  "signature.missing": "{0} (não encontrada)"
 }

@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Domyślny nadawca",
   "ribbon.button": "Domyślny nadawca",
-  "ribbon.supertip": "Wybierz nadawcę, od którego zaczynają się nowe wiadomości e-mail, w tym udostępnione skrzynki pocztowe.",
+  "ribbon.supertip": "Wybierz nadawcę nowych wiadomości, także skrzynki udostępnione, oraz podpis dla każdego adresu.",
   "dialog.title": "Domyślny nadawca",
-  "dialog.intro": "Nowe wiadomości e-mail zaczynają się od tego nadawcy. Pole Od można nadal zmienić w każdej wiadomości.",
+  "dialog.intro": "Nowe wiadomości zaczynają się od wybranego nadawcy. Każdy adres może mieć własne podpisy, które zmieniają się po zmianie pola Od.",
   "dialog.none": "Brak (domyślne ustawienie programu Outlook)",
+  "dialog.column.sender": "Domyślny nadawca",
+  "dialog.column.newMail": "Podpis: nowe wiadomości",
+  "dialog.column.reply": "Podpis: odpowiedzi",
   "dialog.group.accounts": "Konta",
   "dialog.group.shared": "Udostępnione skrzynki pocztowe",
   "dialog.group.manual": "Dodane ręcznie",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Odśwież",
   "dialog.diagnostics": "Diagnostyka",
   "dialog.remove": "Usuń",
-  "dialog.replies": "Zastosuj także do odpowiedzi i wiadomości przesyłanych dalej",
+  "dialog.replies": "Stosuj domyślnego nadawcę także do odpowiedzi i przekazań",
+  "dialog.switchSignatures": "Zmieniaj podpis po zmianie pola Od",
   "dialog.save": "Zapisz",
   "dialog.cancel": "Anuluj",
   "add.title": "Dodaj adres",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Raport zanonimizowany (do udostępnienia)",
   "diagnostics.full": "Pełny raport",
   "diagnostics.saved": "Raport diagnostyczny zapisano tutaj:\n{0}",
-  "diagnostics.failed": "Nie udało się zapisać raportu diagnostycznego. Szczegóły znajdują się w pliku dziennika."
+  "diagnostics.failed": "Nie udało się zapisać raportu diagnostycznego. Szczegóły znajdują się w pliku dziennika.",
+  "signature.outlookDefault": "Domyślny Outlooka",
+  "signature.none": "Bez podpisu",
+  "signature.missing": "{0} (nie znaleziono)"
 }

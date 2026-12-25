@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Standardafsender",
   "ribbon.button": "Standardafsender",
-  "ribbon.supertip": "Vælg den afsender, som nye mails starter med, herunder delte postkasser.",
+  "ribbon.supertip": "Vælg den afsender, nye mails starter med, også delte postkasser, og en signatur for hver adresse.",
   "dialog.title": "Standardafsender",
-  "dialog.intro": "Nye mails starter med denne afsender. Du kan stadig ændre Fra i hver mail.",
+  "dialog.intro": "Nye mails starter med den valgte afsender. Hver adresse kan have sine egne signaturer, som skifter med, når du ændrer Fra.",
   "dialog.none": "Ingen (Outlook-standard)",
+  "dialog.column.sender": "Standardafsender",
+  "dialog.column.newMail": "Signatur: nye mails",
+  "dialog.column.reply": "Signatur: svar",
   "dialog.group.accounts": "Konti",
   "dialog.group.shared": "Delte postkasser",
   "dialog.group.manual": "Tilføjet af dig",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Opdater",
   "dialog.diagnostics": "Diagnosticering",
   "dialog.remove": "Fjern",
-  "dialog.replies": "Anvend også på svar og videresendelser",
+  "dialog.replies": "Brug også standardafsenderen til svar og videresendelser",
+  "dialog.switchSignatures": "Skift signatur, når Fra ændres",
   "dialog.save": "Gem",
   "dialog.cancel": "Annuller",
   "add.title": "Tilføj adresse",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Anonymiseret rapport (til deling)",
   "diagnostics.full": "Fuld rapport",
   "diagnostics.saved": "Diagnoserapporten blev gemt her:\n{0}",
-  "diagnostics.failed": "Diagnoserapporten kunne ikke skrives. Detaljer findes i logfilen."
+  "diagnostics.failed": "Diagnoserapporten kunne ikke skrives. Detaljer findes i logfilen.",
+  "signature.outlookDefault": "Outlook-standard",
+  "signature.none": "Ingen signatur",
+  "signature.missing": "{0} (ikke fundet)"
 }

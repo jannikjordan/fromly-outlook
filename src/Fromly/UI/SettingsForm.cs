@@ -8,32 +8,35 @@ using Fromly.Core;
 
 namespace Fromly.UI
 {
-    /// <summary>The "Default sender" dialog: one radio list grouped by accounts, shared mailboxes and manual entries.</summary>
+    /// <summary>
+    /// The "Default sender" dialog: one radio list grouped by accounts, shared mailboxes and manual
+    /// entries; each address has a signature for new mails and one for replies and forwards.
+    /// </summary>
     internal sealed class SettingsForm : Form
     {
         private readonly Localizer _text;
         private readonly Func<List<SenderCandidate>> _discover;
         private readonly Func<bool, string> _diagnose;
+        private readonly Func<List<string>> _signatureNames;
         private readonly ProfileSettings _settings;
         private readonly FlowLayoutPanel _list;
         private readonly CheckBox _replies;
+        private readonly CheckBox _switchSignatures;
         private List<SenderCandidate> _discovered = new List<SenderCandidate>();
+        private List<string> _signatures = new List<string>();
         private string _selected;
 
         /// <summary>The edited settings after the user pressed Save.</summary>
         internal ProfileSettings Result { get; private set; }
 
-        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover, Func<bool, string> diagnose)
+        internal SettingsForm(Localizer text, ProfileSettings settings, Func<List<SenderCandidate>> discover, Func<bool, string> diagnose,
+            Func<List<string>> signatureNames)
         {
             _text = text;
             _discover = discover;
             _diagnose = diagnose;
-            _settings = new ProfileSettings
-            {
-                DefaultSender = settings.DefaultSender,
-                ApplyToRepliesAndForwards = settings.ApplyToRepliesAndForwards,
-                ManualAddresses = new List<string>(settings.ManualAddresses),
-            };
+            _signatureNames = signatureNames;
+            _settings = settings.Clone();
             _selected = _settings.DefaultSender;
 
             Text = text["dialog.title"];
@@ -44,10 +47,10 @@ namespace Fromly.UI
             MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(520, 460);
+            ClientSize = new Size(760, 520);
             Padding = new Padding(14);
 
-            var intro = new Label { Text = text["dialog.intro"], Dock = DockStyle.Top, Height = 40, AutoEllipsis = true };
+            var intro = new Label { Text = text["dialog.intro"], Dock = DockStyle.Top, Height = 44, AutoEllipsis = true };
 
             _list = new FlowLayoutPanel
             {
@@ -79,15 +82,24 @@ namespace Fromly.UI
                 Text = text["dialog.replies"],
                 Checked = _settings.ApplyToRepliesAndForwards,
                 Dock = DockStyle.Bottom,
-                Height = 30,
+                Height = 26,
+            };
+            _switchSignatures = new CheckBox
+            {
+                Text = text["dialog.switchSignatures"],
+                Checked = _settings.SwitchSignaturesOnFromChange,
+                Dock = DockStyle.Bottom,
+                Height = 26,
             };
 
             var save = new Button { Text = text["dialog.save"], DialogResult = DialogResult.OK, AutoSize = true };
-            save.Click += (s, e) => Result = new ProfileSettings
+            save.Click += (s, e) =>
             {
-                DefaultSender = _selected ?? "",
-                ApplyToRepliesAndForwards = _replies.Checked,
-                ManualAddresses = _settings.ManualAddresses,
+                var result = _settings.Clone();
+                result.DefaultSender = _selected ?? "";
+                result.ApplyToRepliesAndForwards = _replies.Checked;
+                result.SwitchSignaturesOnFromChange = _switchSignatures.Checked;
+                Result = result;
             };
             var cancel = new Button { Text = text["dialog.cancel"], DialogResult = DialogResult.Cancel, AutoSize = true };
             var buttons = new FlowLayoutPanel
@@ -105,6 +117,7 @@ namespace Fromly.UI
             Controls.Add(_list);
             Controls.Add(tools);
             Controls.Add(_replies);
+            Controls.Add(_switchSignatures);
             Controls.Add(buttons);
             Controls.Add(intro);
 
@@ -122,6 +135,15 @@ namespace Fromly.UI
             {
                 Log.Error("Discovery failed", ex);
                 _discovered = new List<SenderCandidate>();
+            }
+            try
+            {
+                _signatures = _signatureNames();
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Listing signatures failed", ex);
+                _signatures = new List<string>();
             }
             finally
             {
@@ -157,6 +179,7 @@ namespace Fromly.UI
             _list.SuspendLayout();
             _list.Controls.Clear();
 
+            _list.Controls.Add(new HeaderRow(_text["dialog.column.sender"], _text["dialog.column.newMail"], _text["dialog.column.reply"]));
             AddRow(new RadioRow(_text["dialog.none"], "", null, string.IsNullOrWhiteSpace(_selected)));
 
             var candidates = SenderCandidate.Merge(_discovered, _settings.ManualAddresses);
@@ -197,13 +220,101 @@ namespace Fromly.UI
                 var tag = !c.Resolved ? _text["dialog.tag.unresolved"]
                     : Address.Same(c.Address, _selected) ? null
                     : tagKey == null ? null : _text[tagKey];
-                var row = new RadioRow(c.Label, c.Address, tag, Address.Same(c.Address, _selected)) { Enabled = c.Resolved };
-                if (c.Kind == CandidateKind.Manual)
-                {
-                    row.AddRemove(_text["dialog.remove"], () => RemoveManual(c.Address));
-                }
+                var remove = c.Kind == CandidateKind.Manual ? (Action)(() => RemoveManual(c.Address)) : null;
+                var row = new RadioRow(c.Label, c.Address, tag, Address.Same(c.Address, _selected), _text["dialog.remove"], remove,
+                    c.Resolved ? SignatureBox(c.Address, false) : null,
+                    c.Resolved ? SignatureBox(c.Address, true) : null) { Enabled = c.Resolved };
                 AddRow(row);
             }
+        }
+
+        // One signature dropdown: Outlook's own choice, no signature, then the user's signatures.
+        // A saved name whose file is gone stays visible and selected, marked as not found.
+        private ComboBox SignatureBox(string address, bool reply)
+        {
+            _settings.Signatures.TryGetValue(address, out var choice);
+            var current = choice?.For(reply);
+            var items = new List<SignatureItem>
+            {
+                new SignatureItem(null, _text["signature.outlookDefault"]),
+                new SignatureItem(Signature.NoneValue, _text["signature.none"]),
+            };
+            items.AddRange(_signatures.Select(n => new SignatureItem(n, n)));
+            if (current != null && !items.Any(i => string.Equals(i.Value, current, StringComparison.OrdinalIgnoreCase)))
+            {
+                items.Add(new SignatureItem(current, _text.Format("signature.missing", current)));
+            }
+            var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = SignatureColumnWidth, Dock = DockStyle.Right };
+            box.Items.AddRange(items.Cast<object>().ToArray());
+            box.SelectedItem = items.First(i => string.Equals(i.Value, current, StringComparison.OrdinalIgnoreCase));
+            box.SelectedIndexChanged += (s, e) => SetSignature(address, reply, ((SignatureItem)box.SelectedItem).Value);
+            return box;
+        }
+
+        private void SetSignature(string address, bool reply, string value)
+        {
+            if (!_settings.Signatures.TryGetValue(address, out var choice))
+            {
+                choice = new SignatureChoice();
+                _settings.Signatures[address] = choice;
+            }
+            if (reply)
+            {
+                choice.Reply = value;
+            }
+            else
+            {
+                choice.NewMail = value;
+            }
+            if (choice.IsEmpty)
+            {
+                _settings.Signatures.Remove(address);
+            }
+        }
+
+        private const int SignatureColumnWidth = 170;
+        private const int ColumnGap = 8;
+
+        /// <summary>An entry of a signature dropdown; Value is what the settings store.</summary>
+        private sealed class SignatureItem
+        {
+            internal SignatureItem(string value, string text)
+            {
+                Value = value;
+                Text = text;
+            }
+
+            internal string Value { get; }
+
+            internal string Text { get; }
+
+            public override string ToString() => Text;
+        }
+
+        /// <summary>Column titles, laid out like the rows below them.</summary>
+        private sealed class HeaderRow : Panel
+        {
+            internal HeaderRow(string sender, string newMail, string reply)
+            {
+                Height = 24;
+                Margin = new Padding(0);
+                Padding = new Padding(8, 0, 8, 0);
+                BackColor = SystemColors.Control;
+                Controls.Add(Title(sender, DockStyle.Fill, 0));
+                Controls.Add(Title(newMail, DockStyle.Right, SignatureColumnWidth));
+                Controls.Add(new Panel { Dock = DockStyle.Right, Width = ColumnGap });
+                Controls.Add(Title(reply, DockStyle.Right, SignatureColumnWidth));
+            }
+
+            private static Label Title(string text, DockStyle dock, int width) => new Label
+            {
+                Text = text,
+                Dock = dock,
+                Width = width,
+                ForeColor = SystemColors.GrayText,
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true,
+            };
         }
 
         private void AddRow(RadioRow row)
@@ -239,6 +350,7 @@ namespace Fromly.UI
         private void RemoveManual(string address)
         {
             _settings.ManualAddresses.RemoveAll(a => Address.Same(a, address));
+            _settings.Signatures.Remove(address);
             if (Address.Same(_selected, address))
             {
                 _selected = "";
@@ -246,7 +358,10 @@ namespace Fromly.UI
             Render();
         }
 
-        /// <summary>One selectable line: radio button with label, an optional tag and remove link.</summary>
+        /// <summary>
+        /// One selectable line: radio button with label, an optional tag or remove link, and the two
+        /// signature dropdowns when the address can have signatures.
+        /// </summary>
         private sealed class RadioRow : Panel
         {
             private readonly RadioButton _radio;
@@ -254,12 +369,13 @@ namespace Fromly.UI
 
             internal event Action<string> Selected;
 
-            internal RadioRow(string label, string address, string tag, bool isChecked)
+            internal RadioRow(string label, string address, string tag, bool isChecked, string removeText = null, Action remove = null,
+                ComboBox newMail = null, ComboBox reply = null)
             {
                 _address = address;
-                Height = 28;
+                Height = 30;
                 Margin = new Padding(0);
-                Padding = new Padding(6, 0, 8, 0);
+                Padding = new Padding(6, 3, 8, 0);
 
                 _radio = new RadioButton { Text = label, Checked = isChecked, Dock = DockStyle.Fill, AutoEllipsis = true };
                 // Radio buttons live in separate panels, so uncheck the others by hand.
@@ -275,9 +391,17 @@ namespace Fromly.UI
                     }
                     Selected?.Invoke(_address);
                 };
-                Controls.Add(_radio);
 
-                if (!string.IsNullOrEmpty(tag))
+                // Docking runs from the last control added: the reply box sits at the right edge,
+                // then the new-mail box, then the tag or link, and the radio fills the rest.
+                Controls.Add(_radio);
+                if (remove != null)
+                {
+                    var link = new LinkLabel { Text = removeText, Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 4, 6, 0) };
+                    link.LinkClicked += (s, e) => remove();
+                    Controls.Add(link);
+                }
+                else if (!string.IsNullOrEmpty(tag))
                 {
                     Controls.Add(new Label
                     {
@@ -285,16 +409,20 @@ namespace Fromly.UI
                         ForeColor = SystemColors.GrayText,
                         Dock = DockStyle.Right,
                         AutoSize = true,
-                        Padding = new Padding(0, 6, 0, 0),
+                        Padding = new Padding(0, 4, 6, 0),
                     });
                 }
-            }
-
-            internal void AddRemove(string text, Action remove)
-            {
-                var link = new LinkLabel { Text = text, Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
-                link.LinkClicked += (s, e) => remove();
-                Controls.Add(link);
+                if (newMail != null && reply != null)
+                {
+                    Controls.Add(newMail);
+                    Controls.Add(new Panel { Dock = DockStyle.Right, Width = ColumnGap });
+                    Controls.Add(reply);
+                }
+                else
+                {
+                    // Keeps tags in line with the rows that have dropdowns.
+                    Controls.Add(new Panel { Dock = DockStyle.Right, Width = SignatureColumnWidth * 2 + ColumnGap });
+                }
             }
         }
     }

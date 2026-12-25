@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Expéditeur par défaut",
   "ribbon.button": "Expéditeur par défaut",
-  "ribbon.supertip": "Choisissez l'expéditeur par lequel commencent les nouveaux e-mails, y compris les boîtes aux lettres partagées.",
+  "ribbon.supertip": "Choisissez l'expéditeur des nouveaux e-mails, boîtes partagées comprises, et une signature par adresse.",
   "dialog.title": "Expéditeur par défaut",
-  "dialog.intro": "Les nouveaux e-mails commencent avec cet expéditeur. Vous pouvez toujours modifier le champ De dans chaque e-mail.",
+  "dialog.intro": "Les nouveaux e-mails partent de l'expéditeur choisi. Chaque adresse peut avoir ses propres signatures, qui suivent quand vous changez De.",
   "dialog.none": "Aucun (par défaut d'Outlook)",
+  "dialog.column.sender": "Expéditeur par défaut",
+  "dialog.column.newMail": "Signature : nouveaux e-mails",
+  "dialog.column.reply": "Signature : réponses",
   "dialog.group.accounts": "Comptes",
   "dialog.group.shared": "Boîtes aux lettres partagées",
   "dialog.group.manual": "Ajoutées par vous",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Actualiser",
   "dialog.diagnostics": "Diagnostic",
   "dialog.remove": "Supprimer",
-  "dialog.replies": "Appliquer aussi aux réponses et aux transferts",
+  "dialog.replies": "Appliquer aussi l'expéditeur par défaut aux réponses et transferts",
+  "dialog.switchSignatures": "Changer la signature quand De change",
   "dialog.save": "Enregistrer",
   "dialog.cancel": "Annuler",
   "add.title": "Ajouter une adresse",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Rapport anonymisé (à partager)",
   "diagnostics.full": "Rapport complet",
   "diagnostics.saved": "Le rapport de diagnostic a été enregistré ici :\n{0}",
-  "diagnostics.failed": "Le rapport de diagnostic n'a pas pu être écrit. Les détails figurent dans le fichier journal."
+  "diagnostics.failed": "Le rapport de diagnostic n'a pas pu être écrit. Les détails figurent dans le fichier journal.",
+  "signature.outlookDefault": "Valeur d'Outlook",
+  "signature.none": "Aucune signature",
+  "signature.missing": "{0} (introuvable)"
 }
