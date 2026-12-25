@@ -210,6 +210,15 @@ namespace Fromly.Tests
                 Clean("<style>@font-face{src:url(\\\\srv\\f.ttf)} p{color:red}</style>"));
 
         [Fact]
+        public void StyleRunsToItsRealClosingTag() =>
+            Assert.Equal("<style>/* </stylesheet> */ p{background:none}</style>",
+                Clean("<style>/* </stylesheet> */ p{background:url(file://srv/share/x.png)}</style>"));
+
+        [Fact]
+        public void SelfClosedStyleStillHoldsCss() =>
+            Assert.Equal("<style>p{background:none}</style>", Clean("<style/>p{background:url(//srv/x.png)}</style>"));
+
+        [Fact]
         public void PlainStylesStay() =>
             Assert.Equal("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">Grüße</p>",
                 Clean("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">Grüße</p>"));

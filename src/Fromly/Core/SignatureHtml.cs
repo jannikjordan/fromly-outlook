@@ -177,13 +177,15 @@ namespace Fromly.Core
                 // A base would redirect every relative reference; scripts never run in a signature.
                 return lower == "script" && !closing ? SkipRaw(text, end, "script") : end;
             }
-            output.Append(tag).Append(selfClosing ? " />" : ">");
-            if (lower == "style" && !closing && !selfClosing)
+            if (lower == "style" && !closing)
             {
+                // HTML ignores "/>" on a style element: its content runs to the closing tag either way.
+                output.Append(tag).Append('>');
                 var close = RawEnd(text, end, "style");
                 output.Append(CleanCss(text.Substring(end, close - end)));
                 return close;
             }
+            output.Append(tag).Append(selfClosing ? " />" : ">");
             return end;
         }
 
@@ -252,10 +254,24 @@ namespace Fromly.Core
         private static string Encode(string value) =>
             value.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;");
 
+        // Where raw text ends: the first "</name" followed by white space, "/" or ">", as HTML reads it.
         private static int RawEnd(string text, int start, string name)
         {
-            var close = text.IndexOf("</" + name, start, StringComparison.OrdinalIgnoreCase);
-            return close < 0 ? text.Length : close;
+            var from = start;
+            while (true)
+            {
+                var close = text.IndexOf("</" + name, from, StringComparison.OrdinalIgnoreCase);
+                if (close < 0)
+                {
+                    return text.Length;
+                }
+                var after = close + 2 + name.Length;
+                if (after >= text.Length || char.IsWhiteSpace(text[after]) || text[after] == '/' || text[after] == '>')
+                {
+                    return close;
+                }
+                from = after;
+            }
         }
 
         private static int SkipRaw(string text, int start, string name)
