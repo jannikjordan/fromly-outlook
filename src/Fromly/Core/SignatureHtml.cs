@@ -15,8 +15,6 @@ namespace Fromly.Core
         // A CSS escape: a backslash with up to six hex digits and one optional white space, or any other character.
         private static readonly Regex CssEscape = new Regex(@"\\(?:(?<hex>[0-9A-Fa-f]{1,6})[ \t\n]?|(?<char>[^\n]))", RegexOptions.CultureInvariant);
 
-        private static readonly Regex CssResource = new Regex(@"@import|expression\s*\(|image(?:-set)?\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
         private static readonly Regex DrivePath = new Regex(@"^[A-Za-z]:[\\/]", RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -213,60 +211,67 @@ namespace Fromly.Core
 
         /// <summary>
         /// CSS whose urls are only web addresses, embedded data or attachments; any other url becomes
-        /// "none", which fits every property that takes one, and comments are dropped. CSS escapes
-        /// could spell a url the scan misses, so the CSS is scanned again with escapes undone; if
-        /// that still finds another resource, the whole CSS is dropped.
+        /// "none", which fits every property that takes one. Comments are dropped. CSS that imports
+        /// other CSS or uses another resource function (expression, image, image-set) is dropped
+        /// whole. Names are read with their CSS escapes undone, token by token, so an escape cannot
+        /// disguise a url.
         /// </summary>
         internal static string CleanCss(string css)
         {
             // CSS reads CR LF, CR and form feed as one line break.
-            var normalized = (css ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\f', '\n');
-            var result = ScanCss(normalized, out _);
-            var plain = CssEscape.Replace(result.Replace("\\\n", ""), match => match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
-            ScanCss(plain, out var blocked);
-            return blocked || CssResource.IsMatch(plain) ? "" : result;
-        }
-
-        // Copies CSS token by token: comments go, strings and escapes are copied as they are, and
-        // each url(...) outside a string stays only when it is allowed.
-        private static string ScanCss(string css, out bool blocked)
-        {
-            blocked = false;
-            var output = new StringBuilder(css.Length);
+            var text = (css ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\f', '\n');
+            var output = new StringBuilder(text.Length);
             var i = 0;
-            while (i < css.Length)
+            while (i < text.Length)
             {
-                var c = css[i];
-                if (c == '/' && i + 1 < css.Length && css[i + 1] == '*')
+                var c = text[i];
+                if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
                 {
-                    var close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                    i = close < 0 ? css.Length : close + 2;
+                    var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    i = close < 0 ? text.Length : close + 2;
                     output.Append(' ');
                 }
                 else if (c == '"' || c == '\'')
                 {
-                    var end = StringEnd(css, i);
-                    output.Append(css, i, end - i);
+                    var end = StringEnd(text, i);
+                    output.Append(text, i, end - i);
                     i = end;
                 }
-                else if (c == '\\' && i + 1 < css.Length)
+                else if (c == '@' && i + 1 < text.Length && IsIdentStart(text, i + 1))
                 {
-                    output.Append(css, i, 2);
-                    i += 2;
+                    var start = i++;
+                    if (string.Equals(ReadIdent(text, ref i), "import", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return "";
+                    }
+                    output.Append(text, start, i - start);
                 }
-                else if (IsUrlStart(css, i))
+                else if (IsIdentStart(text, i))
                 {
-                    var end = UrlEnd(css, i, out var value);
-                    if (end > 0 && value.IndexOf('\\') < 0 && Signature.IsLinkedSource(value.Trim()))
+                    var start = i;
+                    var name = ReadIdent(text, ref i).ToLowerInvariant();
+                    if (i < text.Length && text[i] == '(')
                     {
-                        output.Append(css, i, end - i);
+                        if (name == "expression" || name == "image" || name.EndsWith("image-set", StringComparison.Ordinal))
+                        {
+                            return "";
+                        }
+                        if (name == "url")
+                        {
+                            var end = UrlEnd(text, i, out var value);
+                            if (end > 0 && Signature.IsLinkedSource(value.Trim()))
+                            {
+                                output.Append(text, start, end - start);
+                            }
+                            else
+                            {
+                                output.Append("none");
+                            }
+                            i = end > 0 ? end : text.Length;
+                            continue;
+                        }
                     }
-                    else
-                    {
-                        blocked = true;
-                        output.Append("none");
-                    }
-                    i = end > 0 ? end : css.Length;
+                    output.Append(text, start, i - start);
                 }
                 else
                 {
@@ -277,13 +282,41 @@ namespace Fromly.Core
             return output.ToString();
         }
 
-        private static bool IsUrlStart(string css, int i)
+        private static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c > 0x7F;
+
+        // An identifier starts with a letter, "_", "-", a non-ASCII character, or an escape.
+        private static bool IsIdentStart(string css, int i)
         {
-            if (i + 4 > css.Length || string.Compare(css, i, "url(", 0, 4, StringComparison.OrdinalIgnoreCase) != 0)
+            var c = css[i];
+            if (c == '\\')
             {
-                return false;
+                return i + 1 < css.Length && css[i + 1] != '\n';
             }
-            return i == 0 || !(char.IsLetterOrDigit(css[i - 1]) || css[i - 1] == '-' || css[i - 1] == '_');
+            return char.IsLetter(c) || c == '_' || c == '-' || c > 0x7F;
+        }
+
+        // Reads an identifier from i, moving i past it, and returns it with its escapes undone.
+        private static string ReadIdent(string css, ref int i)
+        {
+            var name = new StringBuilder();
+            while (i < css.Length)
+            {
+                if (css[i] == '\\' && i + 1 < css.Length && css[i + 1] != '\n')
+                {
+                    var match = CssEscape.Match(css, i);
+                    name.Append(match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
+                    i += match.Length;
+                }
+                else if (IsNameChar(css[i]))
+                {
+                    name.Append(css[i++]);
+                }
+                else
+                {
+                    break;
+                }
+            }
+            return name.ToString();
         }
 
         // The index after a quoted string that starts at i (a line break or the end also ends it).
@@ -298,28 +331,36 @@ namespace Fromly.Core
             return Math.Min(css.Length, j + 1);
         }
 
-        // The index after url(...) starting at i, or -1 if it does not close; value is what it names.
-        private static int UrlEnd(string css, int i, out string value)
+        // The index after the url's closing parenthesis, or -1 if there is none; value is the url
+        // with its escapes undone. paren is the index of "(".
+        private static int UrlEnd(string css, int paren, out string value)
         {
-            var j = i + 4;
+            var j = paren + 1;
             while (j < css.Length && char.IsWhiteSpace(css[j]))
             {
                 j++;
             }
+            int end;
+            string raw;
             if (j < css.Length && (css[j] == '"' || css[j] == '\''))
             {
-                var end = StringEnd(css, j);
-                value = css.Substring(j + 1, Math.Max(0, end - j - 2));
-                j = end;
+                var stringEnd = StringEnd(css, j);
+                raw = css.Substring(j + 1, Math.Max(0, stringEnd - j - 2));
+                j = stringEnd;
                 while (j < css.Length && char.IsWhiteSpace(css[j]))
                 {
                     j++;
                 }
-                return j < css.Length && css[j] == ')' ? j + 1 : -1;
+                end = j < css.Length && css[j] == ')' ? j + 1 : -1;
             }
-            var close = css.IndexOf(')', j);
-            value = close < 0 ? "" : css.Substring(j, close - j);
-            return close < 0 ? -1 : close + 1;
+            else
+            {
+                var close = css.IndexOf(')', j);
+                raw = close < 0 ? "" : css.Substring(j, close - j);
+                end = close < 0 ? -1 : close + 1;
+            }
+            value = CssEscape.Replace(raw.Replace("\\\n", ""), match => match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
+            return end;
         }
 
         // A file URL, a drive path, or a network path; a backslash anywhere is enough.

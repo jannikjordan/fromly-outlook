@@ -196,13 +196,21 @@ namespace Fromly.Tests
         public void LocalReferencesAreDropped(string html, string expected) => Assert.Equal(expected, Clean(html));
 
         [Theory]
-        [InlineData("background:\\75 rl(file://srv/x.png)")]
-        [InlineData("background:\\75\r\nrl(file://srv/x.png)")]
-        [InlineData("background:\\75\rrl(file://srv/x.png)")]
-        [InlineData("background:u\\rl('//srv/x.png')")]
+        [InlineData("p{background:\\75 rl(file://srv/x.png)}")]
+        [InlineData("p{background:\\75\r\nrl(file://srv/x.png)}")]
+        [InlineData("p{background:\\75\rrl(file://srv/x.png)}")]
+        [InlineData("p{background:u\\rl('//srv/x.png')}")]
+        [InlineData("p{background:url(\\66 ile://srv/x.png)}")]
+        [InlineData("a{content:\"\\\"\"} p{background:\\75 rl(file://srv/share/x.png)}")]
+        public void EscapedUrlsAreSeen(string css) => Assert.DoesNotContain("srv", SignatureHtml.CleanCss(css));
+
+        [Theory]
         [InlineData("width:expression(alert(1))")]
+        [InlineData("width:\\65 xpression(alert(1))")]
         [InlineData("@import '//srv/x.css';")]
-        public void HiddenCssResourcesDropTheCss(string css) => Assert.Equal("", SignatureHtml.CleanCss(css));
+        [InlineData("@\\69mport '//srv/x.css';")]
+        [InlineData("background:-webkit-image-set('//srv/x.png' 1x)")]
+        public void CssResourceFunctionsDropTheCss(string css) => Assert.Equal("", SignatureHtml.CleanCss(css));
 
         [Fact]
         public void StyleElementsAreCleaned() =>
