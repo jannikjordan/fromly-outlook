@@ -211,8 +211,23 @@ namespace Fromly.Tests
 
         [Fact]
         public void StyleRunsToItsRealClosingTag() =>
-            Assert.Equal("<style>/* </stylesheet> */ p{background:none}</style>",
+            Assert.Equal("<style>  p{background:none}</style>",
                 Clean("<style>/* </stylesheet> */ p{background:url(file://srv/share/x.png)}</style>"));
+
+        [Fact]
+        public void CssCommentsCannotHideAUrl() =>
+            Assert.Equal("  p{background:none}  ",
+                SignatureHtml.CleanCss("/* url('https://example.test/ */ p{background:url(file://srv/share/x.png)} /* ') */"));
+
+        [Fact]
+        public void CssStringsCannotHideAUrl() =>
+            Assert.Equal("a{content:\"url('https://\"} p{background:none} b{content:\"')\"}",
+                SignatureHtml.CleanCss("a{content:\"url('https://\"} p{background:url(file://srv/x.png)} b{content:\"')\"}"));
+
+        [Fact]
+        public void AllowedCssUrlsStay() =>
+            Assert.Equal("p{background:url( 'https://x.com/a.png' )} q{background:URL(data:image/png;base64,AA)}",
+                SignatureHtml.CleanCss("p{background:url( 'https://x.com/a.png' )} q{background:URL(data:image/png;base64,AA)}"));
 
         [Fact]
         public void SelfClosedStyleStillHoldsCss() =>

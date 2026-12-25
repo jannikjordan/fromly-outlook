@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -13,10 +12,6 @@ namespace Fromly.Core
     /// </summary>
     internal static class SignatureHtml
     {
-        private static readonly Regex CssUrl = new Regex(
-            @"url\(\s*(?:""(?<url>[^""]*)""|'(?<url>[^']*)'|(?<url>[^)""']*))\s*\)",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
         // A CSS escape: a backslash with up to six hex digits and one optional white space, or any other character.
         private static readonly Regex CssEscape = new Regex(@"\\(?:(?<hex>[0-9A-Fa-f]{1,6})[ \t\n]?|(?<char>[^\n]))", RegexOptions.CultureInvariant);
 
@@ -218,18 +213,113 @@ namespace Fromly.Core
 
         /// <summary>
         /// CSS whose urls are only web addresses, embedded data or attachments; any other url becomes
-        /// "none", which fits every property that takes one. CSS escapes could spell a url the plain
-        /// match misses, so the CSS is also read with escapes undone; if that still names another
-        /// resource, the whole CSS is dropped.
+        /// "none", which fits every property that takes one, and comments are dropped. CSS escapes
+        /// could spell a url the scan misses, so the CSS is scanned again with escapes undone; if
+        /// that still finds another resource, the whole CSS is dropped.
         /// </summary>
         internal static string CleanCss(string css)
         {
-            var result = CssUrl.Replace(css ?? "", match => Signature.IsLinkedSource(Unquote(match.Groups["url"].Value)) ? match.Value : "none");
-            // CSS reads CR LF, CR and form feed as one line break, and a backslash before one joins lines.
-            var plain = result.Replace("\r\n", "\n").Replace('\r', '\n').Replace('\f', '\n').Replace("\\\n", "");
-            plain = CssEscape.Replace(plain, match => match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
-            var unsafeUrl = CssUrl.Matches(plain).Cast<Match>().Any(match => !Signature.IsLinkedSource(Unquote(match.Groups["url"].Value)));
-            return unsafeUrl || CssResource.IsMatch(plain) ? "" : result;
+            // CSS reads CR LF, CR and form feed as one line break.
+            var normalized = (css ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\f', '\n');
+            var result = ScanCss(normalized, out _);
+            var plain = CssEscape.Replace(result.Replace("\\\n", ""), match => match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
+            ScanCss(plain, out var blocked);
+            return blocked || CssResource.IsMatch(plain) ? "" : result;
+        }
+
+        // Copies CSS token by token: comments go, strings and escapes are copied as they are, and
+        // each url(...) outside a string stays only when it is allowed.
+        private static string ScanCss(string css, out bool blocked)
+        {
+            blocked = false;
+            var output = new StringBuilder(css.Length);
+            var i = 0;
+            while (i < css.Length)
+            {
+                var c = css[i];
+                if (c == '/' && i + 1 < css.Length && css[i + 1] == '*')
+                {
+                    var close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    i = close < 0 ? css.Length : close + 2;
+                    output.Append(' ');
+                }
+                else if (c == '"' || c == '\'')
+                {
+                    var end = StringEnd(css, i);
+                    output.Append(css, i, end - i);
+                    i = end;
+                }
+                else if (c == '\\' && i + 1 < css.Length)
+                {
+                    output.Append(css, i, 2);
+                    i += 2;
+                }
+                else if (IsUrlStart(css, i))
+                {
+                    var end = UrlEnd(css, i, out var value);
+                    if (end > 0 && value.IndexOf('\\') < 0 && Signature.IsLinkedSource(value.Trim()))
+                    {
+                        output.Append(css, i, end - i);
+                    }
+                    else
+                    {
+                        blocked = true;
+                        output.Append("none");
+                    }
+                    i = end > 0 ? end : css.Length;
+                }
+                else
+                {
+                    output.Append(c);
+                    i++;
+                }
+            }
+            return output.ToString();
+        }
+
+        private static bool IsUrlStart(string css, int i)
+        {
+            if (i + 4 > css.Length || string.Compare(css, i, "url(", 0, 4, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return false;
+            }
+            return i == 0 || !(char.IsLetterOrDigit(css[i - 1]) || css[i - 1] == '-' || css[i - 1] == '_');
+        }
+
+        // The index after a quoted string that starts at i (a line break or the end also ends it).
+        private static int StringEnd(string css, int i)
+        {
+            var quote = css[i];
+            var j = i + 1;
+            while (j < css.Length && css[j] != quote && css[j] != '\n')
+            {
+                j += css[j] == '\\' ? 2 : 1;
+            }
+            return Math.Min(css.Length, j + 1);
+        }
+
+        // The index after url(...) starting at i, or -1 if it does not close; value is what it names.
+        private static int UrlEnd(string css, int i, out string value)
+        {
+            var j = i + 4;
+            while (j < css.Length && char.IsWhiteSpace(css[j]))
+            {
+                j++;
+            }
+            if (j < css.Length && (css[j] == '"' || css[j] == '\''))
+            {
+                var end = StringEnd(css, j);
+                value = css.Substring(j + 1, Math.Max(0, end - j - 2));
+                j = end;
+                while (j < css.Length && char.IsWhiteSpace(css[j]))
+                {
+                    j++;
+                }
+                return j < css.Length && css[j] == ')' ? j + 1 : -1;
+            }
+            var close = css.IndexOf(')', j);
+            value = close < 0 ? "" : css.Substring(j, close - j);
+            return close < 0 ? -1 : close + 1;
         }
 
         // A file URL, a drive path, or a network path; a backslash anywhere is enough.
