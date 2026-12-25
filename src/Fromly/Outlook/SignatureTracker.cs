@@ -171,6 +171,7 @@ namespace Fromly.Outlook
             private bool _givenUp;
             private bool _closing;
             private bool _resumeAfterClose;
+            private int _closeChecks;
 
             // Whether the item had a signature bookmark when Fromly last looked; one that vanishes
             // before Outlook's own swap was deleted by the user.
@@ -275,7 +276,12 @@ namespace Fromly.Outlook
                     }
                     if (range != null)
                     {
-                        if (_fingerprint != null && Signature.Fingerprint((string)range.WordOpenXML) != _fingerprint)
+                        if (!_present)
+                        {
+                            GiveUp("the user added a signature (seen on " + name + ")");
+                            return;
+                        }
+                        if (Signature.Fingerprint((string)range.WordOpenXML) != _fingerprint)
                         {
                             GiveUp("the user edited the signature (seen on " + name + ")");
                             return;
@@ -341,10 +347,20 @@ namespace Fromly.Outlook
                 {
                     open = _owner.EditorFor(Mail) != null;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    // Unclear whether the item is still open: look again, a few times.
+                    if (++_closeChecks < ReadyRetries)
+                    {
+                        _closing = true;
+                        _timer.Interval = ReadyRetryMilliseconds;
+                        _timer.Start();
+                        return;
+                    }
+                    Log.Info("Signature: close check failed, stop watching: " + ex.Message);
                     open = false;
                 }
+                _closeChecks = 0;
                 if (!open)
                 {
                     Detach();

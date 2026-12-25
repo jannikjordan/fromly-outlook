@@ -207,6 +207,19 @@ namespace Fromly.Core
 
         private static readonly Regex BaseTag = new Regex(@"<base\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        private static readonly Regex StyleAttribute = new Regex(
+            @"(?<attr>\bstyle\s*=\s*)(?:""(?<css>[^""]*)""|'(?<css>[^']*)'|(?<css>[^\s>""']+))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex StyleElement = new Regex(
+            @"(?<open><style\b[^>]*>)(?<css>.*?)(?<close></style\s*>)",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+        // A CSS escape: a backslash with up to six hex digits and one optional space, or any other character.
+        private static readonly Regex CssEscape = new Regex(@"\\(?:(?<hex>[0-9A-Fa-f]{1,6})\s?|(?<char>[^\r\n]))", RegexOptions.CultureInvariant);
+
+        private static readonly Regex CssResource = new Regex(@"@import|expression\s*\(|image(?:-set)?\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         /// <summary>
         /// The HTML without references to local files or network shares outside src attributes
         /// (links, backgrounds, CSS urls, a base tag), so rendering the signature never opens a
@@ -217,10 +230,32 @@ namespace Fromly.Core
             var result = BaseTag.Replace(html ?? "", "");
             result = LinkAttribute.Replace(result, match =>
                 IsLocalPath(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value)) ? match.Groups["attr"].Value + "\"\"" : match.Value);
-            // CSS has its own escapes, so its urls are allowed only when plainly a web address,
-            // embedded data or an attachment. "none" fits every property that takes a url.
-            return CssUrl.Replace(result, match =>
-                IsLinkedSource(Unquote(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value))) ? match.Value : "none");
+            // Style attributes are read after HTML decoding, so they are checked decoded.
+            result = StyleAttribute.Replace(result, match =>
+                match.Groups["attr"].Value + "\"" + System.Net.WebUtility.HtmlEncode(CleanCss(System.Net.WebUtility.HtmlDecode(match.Groups["css"].Value))) + "\"");
+            return StyleElement.Replace(result, match =>
+                match.Groups["open"].Value + CleanCss(match.Groups["css"].Value) + match.Groups["close"].Value);
+        }
+
+        /// <summary>
+        /// CSS whose urls are only web addresses, embedded data or attachments; any other url becomes
+        /// "none", which fits every property that takes one. CSS escapes could spell a url the plain
+        /// match misses, so the CSS is also read with escapes undone; if that shows any other
+        /// resource, the whole CSS is dropped.
+        /// </summary>
+        internal static string CleanCss(string css)
+        {
+            var result = CssUrl.Replace(css ?? "", match => IsLinkedSource(Unquote(match.Groups["url"].Value)) ? match.Value : "none");
+            var plain = CssEscape.Replace(result, match => match.Groups["hex"].Success ? CodePoint(match.Groups["hex"].Value) : match.Groups["char"].Value);
+            var unsafeUrl = CssUrl.Matches(plain).Cast<Match>().Any(match => !IsLinkedSource(Unquote(match.Groups["url"].Value)));
+            return unsafeUrl || CssResource.IsMatch(plain) ? "" : result;
+        }
+
+        // The character a CSS hex escape stands for; invalid code points become U+FFFD, as in CSS.
+        private static string CodePoint(string hex)
+        {
+            var code = Convert.ToInt32(hex, 16);
+            return char.ConvertFromUtf32(code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF) ? 0xFFFD : code);
         }
 
         private static string Unquote(string value) => (value ?? "").Trim().Trim('"', '\'').Trim();

@@ -175,7 +175,7 @@ namespace Fromly.Tests
         [InlineData("<a href='file:///C:/x'>x</a>", "<a href=\"\">x</a>")]
         [InlineData("<td background=//srv/x.png>", "<td background=\"\">")]
         [InlineData("<p style=\"background:url('\\\\srv\\x.png')\">", "<p style=\"background:none\">")]
-        [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style='background-image: none'>")]
+        [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style=\"background-image: none\">")]
         [InlineData("<p style=\"background:url(&quot;file://srv/share/x.png&quot;)\">", "<p style=\"background:none\">")]
         [InlineData("<p style=\"background:url(\\66 ile://srv/x.png)\">", "<p style=\"background:none\">")]
         [InlineData("<p style=\"background:url(a_files/x.png)\">", "<p style=\"background:none\">")]
@@ -183,6 +183,31 @@ namespace Fromly.Tests
         [InlineData("<head><base href=\"file:///C:/\"></head>", "<head></head>")]
         public void LocalReferencesAreDropped(string html, string expected) =>
             Assert.Equal(expected, Signature.DropLocalReferences(html));
+
+        [Theory]
+        [InlineData("<p style=\"background:\\75 rl(file://srv/x.png)\">")]
+        [InlineData("<p style=\"background:u\\rl('//srv/x.png')\">")]
+        [InlineData("<p style='width:expression(alert(1))'>")]
+        public void HiddenCssResourcesDropTheStyle(string html) =>
+            Assert.Equal("<p style=\"\">", Signature.DropLocalReferences(html));
+
+        [Fact]
+        public void EncodedCssUrlsAreSeen() =>
+            Assert.Equal("<p style=\"background:none\">", Signature.DropLocalReferences("<p style=\"background:u&#114;l(file://srv/share/x.png)\">"));
+
+        [Fact]
+        public void StyleElementsAreCleaned() =>
+            Assert.Equal("<style>@font-face{src:none} p{color:red}</style>",
+                Signature.DropLocalReferences("<style>@font-face{src:url(\\\\srv\\f.ttf)} p{color:red}</style>"));
+
+        [Fact]
+        public void StyleElementWithImportIsEmptied() =>
+            Assert.Equal("<style></style>", Signature.DropLocalReferences("<style>@import '//srv/x.css';</style>"));
+
+        [Fact]
+        public void PlainStylesStay() =>
+            Assert.Equal("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">x</p>",
+                Signature.DropLocalReferences("<p style=\"font-family:&quot;Aptos&quot;;color:#1F2937\">x</p>"));
 
         [Fact]
         public void WebAndMailLinksStay()
