@@ -116,12 +116,16 @@ namespace Fromly.Outlook
                 }
                 // Each folder between the signature folder and the file must be a real directory, so a
                 // link cannot lead the read elsewhere.
+                var dirs = new List<string>();
                 for (var dir = Path.GetDirectoryName(path); dir.Length >= prefix.Length; dir = Path.GetDirectoryName(dir))
                 {
-                    if (!IsPlainDirectory(dir))
-                    {
-                        return null;
-                    }
+                    dirs.Add(dir);
+                }
+                // Top down, so no link below a checked folder is ever followed.
+                dirs.Reverse();
+                if (!dirs.All(IsPlainDirectory))
+                {
+                    return null;
                 }
                 var file = new FileInfo(path);
                 return file.Exists && file.Length <= MaxImageBytes && (file.Attributes & FileAttributes.ReparsePoint) == 0 ? path : null;

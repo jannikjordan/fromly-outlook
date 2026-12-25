@@ -197,6 +197,40 @@ namespace Fromly.Core
             });
         }
 
+        private static readonly Regex LinkAttribute = new Regex(
+            @"(?<attr>\b(?:href|background|lowsrc|dynsrc)\s*=\s*)(?:""(?<url>[^""]*)""|'(?<url>[^']*)'|(?<url>[^\s>""']+))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex CssUrl = new Regex(
+            @"url\(\s*(?:""(?<url>[^""]*)""|'(?<url>[^']*)'|(?<url>[^)""']*))\s*\)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex BaseTag = new Regex(@"<base\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The HTML without references to local files or network shares outside src attributes
+        /// (links, backgrounds, CSS urls, a base tag), so rendering the signature never opens a
+        /// path, which for a network share could send Windows credentials.
+        /// </summary>
+        internal static string DropLocalReferences(string html)
+        {
+            var result = BaseTag.Replace(html ?? "", "");
+            result = LinkAttribute.Replace(result, match =>
+                IsLocalPath(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value)) ? match.Groups["attr"].Value + "\"\"" : match.Value);
+            return CssUrl.Replace(result, match =>
+                IsLocalPath(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value)) ? "url(\"\")" : match.Value);
+        }
+
+        // A file URL, a drive path, or a network path (\\server or //server).
+        private static bool IsLocalPath(string url)
+        {
+            var value = (url ?? "").Trim();
+            return value.StartsWith("\\", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal)
+                || value.StartsWith("/\\", StringComparison.Ordinal) || value.StartsWith("\\/", StringComparison.Ordinal)
+                || value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+                || Regex.IsMatch(value, @"^[A-Za-z]:[\\/]");
+        }
+
         /// <summary>
         /// The path below the signature folder that a picture URL in a signature names, or null
         /// unless it is a plain relative path (no scheme, drive, UNC, root, or "..").

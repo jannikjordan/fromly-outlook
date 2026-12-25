@@ -169,6 +169,11 @@ namespace Fromly.Outlook
             private bool _detached;
             private bool _ready;
             private bool _givenUp;
+            private bool _closing;
+
+            // Whether the item had a signature bookmark when Fromly last looked; one that vanishes
+            // before Outlook's own swap was deleted by the user.
+            private bool _present;
             private int _attempts;
             private string _sender;
             private SignatureTarget _applied;
@@ -185,6 +190,7 @@ namespace Fromly.Outlook
                 events.PropertyChange += OnPropertyChange;
                 events.Close += OnClose;
                 events.Unload += Detach;
+                events.Send += OnSend;
                 Start(ReadyRetryMilliseconds);
             }
 
@@ -206,10 +212,29 @@ namespace Fromly.Outlook
                     events.PropertyChange -= OnPropertyChange;
                     events.Close -= OnClose;
                     events.Unload -= Detach;
+                    events.Send -= OnSend;
                 });
             }
 
-            private void OnClose(ref bool cancel) => Detach();
+            // Close can still be cancelled (the "save changes?" prompt), so check a moment later
+            // whether the item is really gone.
+            private void OnClose(ref bool cancel)
+            {
+                _closing = true;
+                _timer.Stop();
+                _timer.Interval = ReadyRetryMilliseconds;
+                _timer.Start();
+            }
+
+            // A From change right before Send must not leave the old signature in the sent mail.
+            private void OnSend(ref bool cancel)
+            {
+                if (_timer.Enabled && _ready && !_givenUp && !_detached && !_closing)
+                {
+                    _timer.Stop();
+                    Guard("Signature before send", FromChanged);
+                }
+            }
 
             // Outlook swaps the signature itself right after the user picks another account, and
             // removes it with its bookmark when that account has none (tested on 16.0.20625). So the
@@ -233,6 +258,11 @@ namespace Fromly.Outlook
                 {
                     var editor = _owner.EditorFor(Mail);
                     var range = editor == null ? null : SignatureSwapper.Range(editor);
+                    if (range == null && _present)
+                    {
+                        GiveUp("the user removed the signature (seen on " + name + ")");
+                        return;
+                    }
                     if (range != null)
                     {
                         if (_fingerprint != null && Signature.Fingerprint((string)range.WordOpenXML) != _fingerprint)
@@ -260,21 +290,55 @@ namespace Fromly.Outlook
             private void OnTick(object sender, EventArgs e)
             {
                 _timer.Stop();
-                Guard("Signature update", () =>
+                if (_closing)
                 {
-                    if (_detached || _givenUp)
+                    _closing = false;
+                    CheckClosed();
+                    return;
+                }
+                if (_detached || _givenUp)
+                {
+                    return;
+                }
+                if (_ready)
+                {
+                    Guard("Signature update", FromChanged);
+                    return;
+                }
+                try
+                {
+                    Open();
+                }
+                catch (Exception ex)
+                {
+                    // The editor may not answer yet while the window builds; that is what the retries are for.
+                    if (++_attempts < ReadyRetries)
                     {
-                        return;
-                    }
-                    if (_ready)
-                    {
-                        FromChanged();
+                        Start(ReadyRetryMilliseconds);
                     }
                     else
                     {
-                        Open();
+                        Log.Error("Signature: editor not ready", ex);
+                        GiveUp("the editor did not become ready");
                     }
-                });
+                }
+            }
+
+            private void CheckClosed()
+            {
+                bool open;
+                try
+                {
+                    open = _owner.EditorFor(Mail) != null;
+                }
+                catch (Exception)
+                {
+                    open = false;
+                }
+                if (!open)
+                {
+                    Detach();
+                }
             }
 
             // Waits for the editor and its signature bookmark, takes the signature's fingerprint
@@ -294,6 +358,7 @@ namespace Fromly.Outlook
                     return;
                 }
                 _ready = true;
+                _present = true;
                 _fingerprint = Signature.Fingerprint((string)range.WordOpenXML);
                 _anchor = (int)range.Start;
                 _sender = _owner.EffectiveSender(Mail);
@@ -334,8 +399,7 @@ namespace Fromly.Outlook
                 var current = range == null ? null : Signature.Fingerprint((string)range.WordOpenXML);
                 if (target.Action == SignatureAction.Keep)
                 {
-                    _fingerprint = current;
-                    _applied = null;
+                    Observe(range, current);
                     return;
                 }
                 if (target.SameAs(_applied) && current != null && current == _fingerprint)
@@ -355,14 +419,30 @@ namespace Fromly.Outlook
                 Log.Info($"Signature on {when}: {target} -> {result}");
                 switch (result)
                 {
-                    case SwapResult.Done:
+                    case SwapResult.Done when fingerprint != null:
                         _fingerprint = fingerprint;
                         _applied = target;
+                        _present = true;
+                        break;
+                    case SwapResult.Done:
+                        GiveUp("the new signature could not be read back");
                         break;
                     case SwapResult.Unsupported:
                         GiveUp("this mail format is not supported");
                         break;
+                    default:
+                        // Nothing changed; what the item holds now (Outlook's swap, if any) is the baseline.
+                        var range = SignatureSwapper.Range(editor);
+                        Observe(range, range == null ? null : Signature.Fingerprint((string)range.WordOpenXML));
+                        break;
                 }
+            }
+
+            private void Observe(dynamic range, string fingerprint)
+            {
+                _fingerprint = fingerprint;
+                _present = range != null;
+                _applied = null;
             }
 
             private void GiveUp(string why)

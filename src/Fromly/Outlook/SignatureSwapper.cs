@@ -108,7 +108,7 @@ namespace Fromly.Outlook
                         // Word renders the HTML in a hidden item; its formatted content is copied over.
                         InHelper = true;
                         helper = (Ol.MailItem)_app.CreateItem(Ol.OlItemType.olMailItem);
-                        helper.HTMLBody = EmbedImages(helper, html);
+                        helper.HTMLBody = EmbedImages(helper, Signature.DropLocalReferences(html));
                         dynamic helperEditor = helper.GetInspector.WordEditor;
                         content = helperEditor.Content.FormattedText;
                     }
@@ -140,15 +140,25 @@ namespace Fromly.Outlook
                     // spot) so the next swap finds it.
                     editor.Bookmarks.Add(Bookmark, range);
                     undo.EndCustomRecord();
+                    var after = Range(editor);
+                    fingerprint = after == null ? null : Signature.Fingerprint((string)after.WordOpenXML);
                 }
                 catch
                 {
-                    undo.EndCustomRecord();
+                    try
+                    {
+                        if ((bool)undo.IsRecordingCustomRecord)
+                        {
+                            undo.EndCustomRecord();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error("Closing the signature undo step failed", ex);
+                    }
                     RollBack(editor, before);
                     throw;
                 }
-                var after = Range(editor);
-                fingerprint = after == null ? null : Signature.Fingerprint((string)after.WordOpenXML);
                 return SwapResult.Done;
             }
             finally

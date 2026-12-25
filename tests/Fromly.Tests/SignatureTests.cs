@@ -171,6 +171,24 @@ namespace Fromly.Tests
         }
 
         [Theory]
+        [InlineData("<a href=\"\\\\srv\\share\\x\">x</a>", "<a href=\"\">x</a>")]
+        [InlineData("<a href='file:///C:/x'>x</a>", "<a href=\"\">x</a>")]
+        [InlineData("<td background=//srv/x.png>", "<td background=\"\">")]
+        [InlineData("<p style=\"background:url('\\\\srv\\x.png')\">", "<p style=\"background:url(\"\")\">")]
+        [InlineData("<div style='background-image: url(C:/x.png)'>", "<div style='background-image: url(\"\")'>")]
+        [InlineData("<head><base href=\"file:///C:/\"></head>", "<head></head>")]
+        public void LocalReferencesAreDropped(string html, string expected) =>
+            Assert.Equal(expected, Signature.DropLocalReferences(html));
+
+        [Fact]
+        public void WebAndMailLinksStay()
+        {
+            const string html = "<a href=\"https://x.com\">a</a><a href='mailto:a@x.com'>b</a><link rel=File-List href=\"Name_files/filelist.xml\"><p style=\"background:url(https://x.com/a.png)\">";
+
+            Assert.Equal(html, Signature.DropLocalReferences(html));
+        }
+
+        [Theory]
         [InlineData("Name_files/image001.png", "Name_files\\image001.png")]
         [InlineData("Name%20x_files/image%20001.png", "Name x_files\\image 001.png")]
         [InlineData("logo.png", "logo.png")]
