@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Standardabsender",
   "ribbon.button": "Standardabsender",
-  "ribbon.supertip": "Wählen Sie den Absender, mit dem neue E-Mails starten, auch freigegebene Postfächer.",
+  "ribbon.supertip": "Wählen Sie den Absender, mit dem neue E-Mails starten, auch freigegebene Postfächer, und eine Signatur je Adresse.",
   "dialog.title": "Standardabsender",
-  "dialog.intro": "Neue E-Mails starten mit diesem Absender. Im einzelnen Mail können Sie Von weiterhin ändern.",
+  "dialog.intro": "Neue E-Mails starten mit dem gewählten Absender. Jede Adresse kann eigene Signaturen haben; sie wechseln mit, wenn Sie Von ändern.",
   "dialog.none": "Keiner (Outlook-Standard)",
+  "dialog.column.sender": "Standardabsender",
+  "dialog.column.newMail": "Signatur: neue E-Mails",
+  "dialog.column.reply": "Signatur: Antworten",
   "dialog.group.accounts": "Konten",
   "dialog.group.shared": "Freigegebene Postfächer",
   "dialog.group.manual": "Selbst hinzugefügt",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Aktualisieren",
   "dialog.diagnostics": "Diagnose",
   "dialog.remove": "Entfernen",
-  "dialog.replies": "Auch für Antworten und Weiterleitungen",
+  "dialog.replies": "Standardabsender auch für Antworten und Weiterleitungen",
+  "dialog.switchSignatures": "Signatur wechseln, wenn Von geändert wird",
   "dialog.save": "Speichern",
   "dialog.cancel": "Abbrechen",
   "add.title": "Adresse hinzufügen",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Anonymisierter Bericht (zum Weitergeben)",
   "diagnostics.full": "Vollständiger Bericht",
   "diagnostics.saved": "Der Diagnosebericht wurde hier gespeichert:\n{0}",
-  "diagnostics.failed": "Der Diagnosebericht konnte nicht geschrieben werden. Details stehen in der Protokolldatei."
+  "diagnostics.failed": "Der Diagnosebericht konnte nicht geschrieben werden. Details stehen in der Protokolldatei.",
+  "signature.outlookDefault": "Outlook-Standard",
+  "signature.none": "Keine Signatur",
+  "signature.missing": "{0} (nicht gefunden)"
 }

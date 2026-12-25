@@ -6,7 +6,8 @@ using Ol = Microsoft.Office.Interop.Outlook;
 namespace Fromly.Outlook
 {
     /// <summary>
-    /// Watches compose windows and inline replies and applies the default sender once per item.
+    /// Watches compose windows and inline replies, applies the default sender once per item and
+    /// hands new items to the <see cref="SignatureTracker"/>.
     /// COM objects with event sinks are kept in fields: a collected wrapper stops firing events.
     /// </summary>
     internal sealed class ComposeWatcher : IDisposable
@@ -17,6 +18,7 @@ namespace Fromly.Outlook
         private readonly Ol.Explorers _explorers;
         private readonly List<WatchedExplorer> _watchedExplorers = new List<WatchedExplorer>();
         private readonly List<ActivateOnce> _pending = new List<ActivateOnce>();
+        private readonly SignatureTracker _signatures;
 
         internal ComposeWatcher(Ol.Application app, OutlookProfile profile, Func<ProfileSettings> settings)
         {
@@ -24,6 +26,7 @@ namespace Fromly.Outlook
             _settings = settings;
             _inspectors = app.Inspectors;
             _explorers = app.Explorers;
+            _signatures = new SignatureTracker(app, profile, new SignatureStore(app.Version, profile.ProfileName), settings);
 
             try
             {
@@ -54,6 +57,7 @@ namespace Fromly.Outlook
             {
                 pending.Detach();
             }
+            _signatures.Dispose();
         }
 
         private void WatchExplorer(Ol.Explorer explorer)
@@ -92,11 +96,20 @@ namespace Fromly.Outlook
         // yet, retry once on the first Activate.
         private void OnNewInspector(Ol.Inspector inspector)
         {
+            // Fromly's own hidden item for rendering a signature is not something the user composes.
+            if (_signatures.InHelper)
+            {
+                return;
+            }
             try
             {
-                if (inspector.CurrentItem is Ol.MailItem mail && _settings().HasDefault)
+                if (inspector.CurrentItem is Ol.MailItem mail)
                 {
-                    ApplyDefault("NewInspector", mail, null, inspector);
+                    if (_settings().HasDefault)
+                    {
+                        ApplyDefault("NewInspector", mail, null, inspector);
+                    }
+                    _signatures.Track(mail, OutlookProfile.IsReplyOrForward(mail));
                 }
             }
             catch (Exception ex)
@@ -106,7 +119,11 @@ namespace Fromly.Outlook
                 {
                     if (inspector.CurrentItem is Ol.MailItem mail)
                     {
-                        ApplyDefault("Activate", mail, null, null);
+                        if (_settings().HasDefault)
+                        {
+                            ApplyDefault("Activate", mail, null, null);
+                        }
+                        _signatures.Track(mail, OutlookProfile.IsReplyOrForward(mail));
                     }
                 }));
             }
@@ -157,7 +174,11 @@ namespace Fromly.Outlook
             {
                 if (item is Ol.MailItem mail)
                 {
-                    ApplyDefault("InlineResponse", mail, true, null);
+                    if (_settings().HasDefault)
+                    {
+                        ApplyDefault("InlineResponse", mail, true, null);
+                    }
+                    _signatures.Track(mail, true);
                 }
             });
         }

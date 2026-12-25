@@ -161,7 +161,7 @@ namespace Fromly.Outlook
 
         // A reply or forward carries the conversation index of its parent plus at least one
         // 5-byte child block, so it is longer than the 22-byte header of a new conversation.
-        private static bool IsReplyOrForward(Ol.MailItem mail)
+        internal static bool IsReplyOrForward(Ol.MailItem mail)
         {
             var index = mail.ConversationIndex ?? "";
             return index.Length > 44;

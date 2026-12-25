@@ -2,7 +2,7 @@
 
 Classic Outlook has no setting to make a shared mailbox the default From address. Every new mail starts with your own account, and you have to change From by hand each time.
 
-Fromly is an add-in for Classic Outlook. You choose a sender once, and every new mail window opens with that sender in the From field. You can still pick a different sender in a single mail.
+Fromly is an add-in for Classic Outlook. You choose a sender once, and every new mail window opens with that sender in the From field. You can still pick a different sender in a single mail. Each sender can also bring its own signature, which follows when you change From.
 
 ## Requirements
 
@@ -43,6 +43,17 @@ More detail, including a manual install for administrators, is in [docs/installa
 From then on, new mails start with that sender. Choose "None (Outlook default)" to turn the feature off.
 
 The checkbox "Also apply to replies and forwards" is off by default. When it is off, replies and forwards keep the sender Outlook picks. A mail that already has another sender, for example a draft you reopen, is left alone.
+
+### Signatures per sender
+
+Each address in the dialog has two signature lists: one for new mails and one for replies and forwards. They offer the signatures you created in Outlook (File > Options > Mail > Signatures), "No signature", and "Outlook default", which keeps what Outlook would insert.
+
+- A new mail that starts with a mapped sender gets that sender's signature.
+- When you change From in a mail, the signature changes with it, also in inline replies and with "Other Email Address". Switching back to an address without a mapping brings back the signature Outlook uses for that account.
+- If you edit the signature text in a mail, Fromly stops changing that mail's signature. Outlook itself may still replace it when you change the account.
+- Turn off "Switch the signature when From changes" to keep only the signature a mail opens with.
+
+Signatures are read from your local signatures folder. Signatures stored only in the cloud (roaming signatures without a local copy) and mails in Rich Text format are left as Outlook made them.
 
 The choice is stored per Outlook profile.
 

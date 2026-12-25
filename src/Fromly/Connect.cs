@@ -96,7 +96,8 @@ namespace Fromly
             try
             {
                 using (var form = new SettingsForm(_text, _settings, () => _profile.Discover(),
-                           anonymize => DiagnosticsReport.Run(_app, _profile, _settings, anonymize)))
+                           anonymize => DiagnosticsReport.Run(_app, _profile, _settings, anonymize),
+                           () => new SignatureStore(_app.Version, _profile.ProfileName).Names()))
                 {
                     if (form.ShowDialog(new OutlookWindow(_app)) != DialogResult.OK)
                     {

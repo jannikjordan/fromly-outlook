@@ -1,10 +1,13 @@
 {
   "ribbon.group": "Default sender",
   "ribbon.button": "Default sender",
-  "ribbon.supertip": "Choose the sender that new mails start with, shared mailboxes included.",
+  "ribbon.supertip": "Choose the sender new mails start with, shared mailboxes included, and a signature for each address.",
   "dialog.title": "Default sender",
-  "dialog.intro": "New mails start with this sender. You can still change From in each mail.",
+  "dialog.intro": "New mails start with the selected sender. Each address can have its own signatures; they follow when you change From.",
   "dialog.none": "None (Outlook default)",
+  "dialog.column.sender": "Default sender",
+  "dialog.column.newMail": "Signature: new mails",
+  "dialog.column.reply": "Signature: replies",
   "dialog.group.accounts": "Accounts",
   "dialog.group.shared": "Shared mailboxes",
   "dialog.group.manual": "Added by you",
@@ -16,7 +19,8 @@
   "dialog.refresh": "Refresh",
   "dialog.diagnostics": "Diagnostics",
   "dialog.remove": "Remove",
-  "dialog.replies": "Also apply to replies and forwards",
+  "dialog.replies": "Also apply the default sender to replies and forwards",
+  "dialog.switchSignatures": "Switch the signature when From changes",
   "dialog.save": "Save",
   "dialog.cancel": "Cancel",
   "add.title": "Add address",
@@ -28,5 +32,8 @@
   "diagnostics.anonymized": "Anonymized report (to share)",
   "diagnostics.full": "Full report",
   "diagnostics.saved": "The diagnostics report was saved here:\n{0}",
-  "diagnostics.failed": "The diagnostics report couldn't be written. Details are in the log file."
+  "diagnostics.failed": "The diagnostics report couldn't be written. Details are in the log file.",
+  "signature.outlookDefault": "Outlook default",
+  "signature.none": "No signature",
+  "signature.missing": "{0} (not found)"
 }
