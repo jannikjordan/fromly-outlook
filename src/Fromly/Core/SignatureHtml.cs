@@ -355,7 +355,13 @@ namespace Fromly.Core
             }
             else
             {
-                var close = css.IndexOf(')', j);
+                // An escaped ")" belongs to the url.
+                var close = j;
+                while (close < css.Length && css[close] != ')')
+                {
+                    close += css[close] == '\\' ? 2 : 1;
+                }
+                close = close < css.Length ? close : -1;
                 raw = close < 0 ? "" : css.Substring(j, close - j);
                 end = close < 0 ? -1 : close + 1;
             }

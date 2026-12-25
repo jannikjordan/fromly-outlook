@@ -233,6 +233,10 @@ namespace Fromly.Tests
                 SignatureHtml.CleanCss("a{content:\"url('https://\"} p{background:url(file://srv/x.png)} b{content:\"')\"}"));
 
         [Fact]
+        public void EscapedParenthesisStaysInTheUrl() =>
+            Assert.Equal("p{background:url(https://x.com/a\\).png)}", SignatureHtml.CleanCss("p{background:url(https://x.com/a\\).png)}"));
+
+        [Fact]
         public void AllowedCssUrlsStay() =>
             Assert.Equal("p{background:url( 'https://x.com/a.png' )} q{background:URL(data:image/png;base64,AA)}",
                 SignatureHtml.CleanCss("p{background:url( 'https://x.com/a.png' )} q{background:URL(data:image/png;base64,AA)}"));
